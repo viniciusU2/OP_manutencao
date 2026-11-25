@@ -532,6 +532,19 @@ function Canvas({ idSubestacao, nomeSubestacao, podeEditar, compacto = false }: 
     atualizarInternos(sel.id);
   }, [atualizarInternos, registrar, sel, setNodes]);
 
+  /** Alonga/encurta o barramento mantendo a espessura e a orientacao atuais. */
+  const comprimentoBarramento = useCallback((valor: number, registrarHistorico = false) => {
+    if (!sel || sel.data.tipo !== "BARRAMENTO") return;
+    if (registrarHistorico) registrar();
+    const largura = Math.min(3000, Math.max(40, Math.round(valor)));
+    const altura = sel.data.altura || buscarTipo("BARRAMENTO").altura;
+    const { w, h } = dimensoesRotacionadas(largura, altura, sel.data.rotacao);
+    setNodes((at) => at.map((n) => (n.id === sel.id
+      ? { ...n, width: w, height: h, data: { ...n.data, largura, altura } }
+      : n)));
+    atualizarInternos(sel.id);
+  }, [atualizarInternos, registrar, sel, setNodes]);
+
   const duplicar = useCallback(() => {
     if (!sel) return;
     registrar();
@@ -915,6 +928,84 @@ function Canvas({ idSubestacao, nomeSubestacao, podeEditar, compacto = false }: 
                   <RotateCw className="mr-1 h-3.5 w-3.5" />Girar 90° (atual: {rotacaoNormalizada(sel.data.rotacao)}°)
                 </Button>
               </div>
+              {sel.data.tipo === "BARRAMENTO" && (() => {
+                const comprimento = Math.round(sel.data.largura ?? 200);
+                const vertical = rotacaoNormalizada(sel.data.rotacao) % 180 === 90;
+                const presets = [100, 200, 300, 400, 600, 800];
+                return (
+                  <div className="grid gap-2 rounded-md border border-slate-200 bg-slate-50 p-2.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                      Comprimento do barramento
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 w-7 shrink-0 p-0"
+                        disabled={!editar || comprimento <= 40}
+                        onClick={() => comprimentoBarramento(comprimento - 40, true)}
+                        title="Diminuir 40 px"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </Button>
+                      <Input
+                        type="number"
+                        min={40}
+                        max={3000}
+                        step={10}
+                        className="h-8 text-center text-xs"
+                        value={comprimento}
+                        disabled={!editar}
+                        onFocus={() => registrar()}
+                        onChange={(e) => comprimentoBarramento(Number(e.target.value))}
+                        aria-label="Comprimento do barramento em pixels"
+                      />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 w-7 shrink-0 p-0"
+                        disabled={!editar || comprimento >= 3000}
+                        onClick={() => comprimentoBarramento(comprimento + 40, true)}
+                        title="Aumentar 40 px"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                    <input
+                      type="range"
+                      min={40}
+                      max={3000}
+                      step={10}
+                      value={Math.max(40, comprimento)}
+                      disabled={!editar}
+                      onPointerDown={() => registrar()}
+                      onChange={(e) => comprimentoBarramento(Number(e.target.value))}
+                      className="w-full accent-blue-600"
+                      aria-label="Ajustar comprimento do barramento"
+                    />
+                    <div className="flex flex-wrap gap-1">
+                      {presets.map((valor) => (
+                        <button
+                          key={valor}
+                          type="button"
+                          disabled={!editar}
+                          onClick={() => comprimentoBarramento(valor, true)}
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold disabled:opacity-50 ${
+                            comprimento === valor
+                              ? "border-blue-600 bg-blue-50 text-blue-700"
+                              : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          {valor}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-slate-500">
+                      {comprimento} px • {vertical ? "vertical" : "horizontal"}
+                    </p>
+                  </div>
+                );
+              })()}
               <label className="grid gap-1 text-[11px] font-semibold text-slate-700">
                 Código / identificação
                 <Input value={sel.data.codigo} disabled={!editar} onChange={(e) => campo("codigo", e.target.value)} className="h-8 text-xs" />
