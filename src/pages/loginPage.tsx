@@ -1201,7 +1201,7 @@ export function LoginPage() {
 
               <HeroDownloadMeta>
                 Android 7.0 ou superior • Versão 1.0.0.9 • 10,1 MB • 
-                Atualizado em 16/11/2026
+                Atualizado em 26/11/2026
               </HeroDownloadMeta>
             </HeroFace>
           </Hero>
