@@ -12,6 +12,7 @@ import Container from "../components/Container";
 import { AtivoPage1 } from "./Ativos-table";
 import { useAuth } from "../context/AuthContext";
 import { filtroInicialInstalacao } from "../lib/instalacaoPreferida";
+import { canDelete } from "../lib/permissions";
 import { usePersistentSearch } from "../lib/usePersistentSearch";
 import { listarFuncoesOperacao } from "../services/funcaoOperacaoService";
 
@@ -209,6 +210,7 @@ export default function AtivoPage() {
   const navigate = useNavigate();
   const { usuario } = useAuth();
   const isEdit = Boolean(id);
+  const podeCadastrar = canDelete(usuario?.role);
 
   const [subestacoes, setSubestacoes] = useState<Subestacao[]>([]);
   const [tipos, setTipos] = useState<TipoAtivo[]>([]);
@@ -376,10 +378,15 @@ export default function AtivoPage() {
   return (
     <Container>
       <PageTitle>
-        <h2>{isEdit ? "Editar Ativo" : "Cadastro de Ativo"}</h2>
-        <p>Dados tecnicos e administrativos conforme o cadastro do backend.</p>
+        <h2>{isEdit ? "Editar Ativo" : podeCadastrar ? "Cadastro de Ativo" : "Ativos"}</h2>
+        <p>
+          {isEdit || podeCadastrar
+            ? "Dados tecnicos e administrativos conforme o cadastro do backend."
+            : "Consulta do cadastro de ativos. Edicao restrita ao administrador."}
+        </p>
       </PageTitle>
 
+      {(isEdit || podeCadastrar) && (
       <Card>
         <FormGrid>
           <FormGroup $invalid={!!errors.id_subestacao}>
@@ -555,6 +562,7 @@ export default function AtivoPage() {
           </Button>
         </Actions>
       </Card>
+      )}
 
       {!isEdit && (
         <>

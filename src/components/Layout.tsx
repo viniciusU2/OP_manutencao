@@ -389,7 +389,7 @@ const menu = [
   { name: "Dashboard", path: "/", icon: LayoutDashboard, restricted: false },
   { name: "Instalações", path: "/subestacaoPage", icon: Building2, restricted: true },
   { name: "Unifilar", path: "/unifilar", icon: Network, restricted: false },
-  { name: "Ativos", path: "/ativo", icon: Zap, restricted: true, adminOnly: true },
+  { name: "Ativos", path: "/ativo", icon: Zap, restricted: true },
   { name: "FT", path: "/funcoes-operacao", icon: Workflow, restricted: true, adminOnly: true },
   { name: "Problemas", path: "/problemas-tipicos", icon: BrainCircuit, restricted: true, adminOnly: true },
   { name: "OS", path: "/controle", icon: ClipboardList, restricted: true },
