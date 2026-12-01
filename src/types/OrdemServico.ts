@@ -95,3 +95,33 @@ export interface OrdemServicoCreateLote {
   centro_custos?: string;
   status?: string;
 }
+
+/** Campos enviados para a edição em lote. Só os presentes são alterados. */
+export interface OrdemServicoEdicaoLotePayload {
+  ids_os: number[];
+  status?: string | null;
+  data_inicio_programado?: string | null;
+  data_fim_programado?: string | null;
+  data_inicio_execucao?: string | null;
+  data_fim_execucao?: string | null;
+}
+
+export interface OrdemServicoEdicaoLoteItem {
+  id_os: number;
+  numero_os: string;
+  status?: string | null;
+  data_inicio_programado?: string | null;
+  data_fim_programado?: string | null;
+  data_inicio_execucao?: string | null;
+  data_fim_execucao?: string | null;
+  erro?: string | null;
+}
+
+export interface OrdemServicoEdicaoLoteResponse {
+  mensagem: string;
+  total_solicitado: number;
+  total_atualizado: number;
+  total_com_erro: number;
+  atualizados: OrdemServicoEdicaoLoteItem[];
+  erros: OrdemServicoEdicaoLoteItem[];
+}

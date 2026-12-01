@@ -7,7 +7,11 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 
-import type {ColumnDef} from "@tanstack/react-table";
+import type {
+  ColumnDef,
+  OnChangeFn,
+  RowSelectionState,
+} from "@tanstack/react-table";
 
 
 import {
@@ -31,12 +35,22 @@ interface DataTableProps<TData, TValue> {
     totalPages: number;
     onPageChange: (page: number) => void;
   };
+  /** Habilita seleção de linhas (checkbox nas colunas). */
+  enableRowSelection?: boolean;
+  rowSelection?: RowSelectionState;
+  onRowSelectionChange?: OnChangeFn<RowSelectionState>;
+  /** Chave estável da linha (ex.: id do registro) para manter a seleção. */
+  getRowId?: (row: TData) => string;
 }
 
 export function DataTable<TData, TValue>({
   columns,
   data,
   pagination,
+  enableRowSelection,
+  rowSelection,
+  onRowSelectionChange,
+  getRowId,
 }: DataTableProps<TData, TValue>) {
   const table = useReactTable({
     data,
@@ -44,6 +58,14 @@ export function DataTable<TData, TValue>({
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: pagination ? undefined : getPaginationRowModel(),
     getSortedRowModel: getSortedRowModel(),
+    enableRowSelection,
+    ...(getRowId ? { getRowId: (originalRow: TData) => getRowId(originalRow) } : {}),
+    ...(rowSelection !== undefined
+      ? {
+          state: { rowSelection },
+          onRowSelectionChange,
+        }
+      : {}),
   });
 
   return (

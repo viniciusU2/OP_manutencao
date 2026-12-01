@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import api from "../api/api";
 import type { OrdemServico } from "../types/OrdemServico";
 import { DataTable } from "../components/ui/data-table";
 import { columns } from "../components/os/columns";
+import { EdicaoLoteOsDialog } from "../components/os/EdicaoLoteOsDialog";
+import { Button } from "../components/ui/button";
 import { DeleteModal } from "../components/DeleteModal";
 import type { AdvancedFilter } from "../components/AdvancedDocumentFilters";
 
@@ -28,6 +31,9 @@ export function OsPage1({ search, status, subestacao, esquema_servicos, tipoEqui
 
   const [openDelete, setOpenDelete] = useState(false);
   const [osSelecionada, setOsSelecionada] = useState<number | null>(null);
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [openEdicaoLote, setOpenEdicaoLote] = useState(false);
+  const [primeiraCargaConcluida, setPrimeiraCargaConcluida] = useState(false);
 
 
 
@@ -146,6 +152,52 @@ async function baixarOS(os: OrdemServico) {
   }, [search, status, subestacao, esquema_servicos, tipoEquipamento, advancedFilters]);
 
   useEffect(() => {
+    setRowSelection({});
+  }, [page, search, status, subestacao, esquema_servicos, tipoEquipamento, advancedFilters]);
+
+  const idsSelecionados = useMemo(
+    () =>
+      data
+        .filter((os) => os.id_os != null && rowSelection[String(os.id_os)])
+        .map((os) => Number(os.id_os)),
+    [data, rowSelection]
+  );
+
+  const colunas: ColumnDef<OrdemServico>[] = [
+    {
+      id: "selecionar",
+      enableSorting: false,
+      header: ({ table }) => (
+        <input
+          type="checkbox"
+          aria-label="Selecionar todas as OS desta página"
+          className="h-4 w-4 cursor-pointer accent-blue-600"
+          checked={table.getIsAllPageRowsSelected()}
+          ref={(elemento) => {
+            if (elemento) {
+              elemento.indeterminate =
+                table.getIsSomePageRowsSelected() &&
+                !table.getIsAllPageRowsSelected();
+            }
+          }}
+          onChange={table.getToggleAllPageRowsSelectedHandler()}
+        />
+      ),
+      cell: ({ row }) => (
+        <input
+          type="checkbox"
+          aria-label={`Selecionar OS ${row.original.numero_os}`}
+          className="h-4 w-4 cursor-pointer accent-blue-600"
+          checked={row.getIsSelected()}
+          disabled={!row.getCanSelect()}
+          onChange={row.getToggleSelectedHandler()}
+        />
+      ),
+    },
+    ...columns(abrirModalDelete, baixarOS, baixarAPR),
+  ];
+
+  useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setLoading(true);
@@ -173,7 +225,10 @@ async function baixarOS(os: OrdemServico) {
         console.error("Erro ao buscar OS:", error);
         setErroCarregamento(error?.response?.data?.detail || error?.message || "Erro ao carregar ordens de servico.");
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setPrimeiraCargaConcluida(true);
+        }
       }
     }, 350);
 
@@ -191,7 +246,7 @@ async function baixarOS(os: OrdemServico) {
      LOADING
   =============================== */
 
-  if (loading) {
+  if (loading && !primeiraCargaConcluida) {
     return (
       <div className="p-6">
         <p className="text-gray-500">
@@ -214,9 +269,33 @@ async function baixarOS(os: OrdemServico) {
         </div>
       )}
 
+      {idsSelecionados.length > 0 && (
+        <div className="sticky bottom-4 z-10 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 shadow-md">
+          <span className="text-sm font-semibold text-blue-900">
+            {idsSelecionados.length} OS selecionada(s)
+          </span>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => setOpenEdicaoLote(true)}>
+              Editar em lote
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setRowSelection({})}
+            >
+              Limpar seleção
+            </Button>
+          </div>
+        </div>
+      )}
+
       <DataTable
-        columns={columns(abrirModalDelete, baixarOS, baixarAPR)}
+        columns={colunas}
         data={data}
+        enableRowSelection
+        rowSelection={rowSelection}
+        onRowSelectionChange={setRowSelection}
+        getRowId={(os) => String(os.id_os)}
         pagination={{ page, pageSize, total, totalPages, onPageChange: setPage }}
       />
 
@@ -224,6 +303,16 @@ async function baixarOS(os: OrdemServico) {
         open={openDelete}
         onClose={() => setOpenDelete(false)}
         onConfirm={deletarOS}
+      />
+
+      <EdicaoLoteOsDialog
+        open={openEdicaoLote}
+        onOpenChange={setOpenEdicaoLote}
+        ids={idsSelecionados}
+        onSaved={(limparSelecao) => {
+          if (limparSelecao) setRowSelection({});
+          setRefreshKey((value) => value + 1);
+        }}
       />
 
     </div>
