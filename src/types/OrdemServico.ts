@@ -100,10 +100,17 @@ export interface OrdemServicoCreateLote {
 export interface OrdemServicoEdicaoLotePayload {
   ids_os: number[];
   status?: string | null;
+  data_abertura_ss?: string | null;
   data_inicio_programado?: string | null;
   data_fim_programado?: string | null;
   data_inicio_execucao?: string | null;
   data_fim_execucao?: string | null;
+  prioridade?: string | null;
+  responsavel?: string | null;
+  substituto?: string | null;
+  centro_custos?: string | null;
+  responsavel_manutencao?: string | null;
+  responsavel_operacao?: string | null;
 }
 
 export interface OrdemServicoEdicaoLoteItem {

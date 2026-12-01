@@ -6,6 +6,10 @@ import { toast } from "sonner";
 import api from "../api/api";
 import Container from "../components/Container";
 import { DocumentBackButton } from "../components/DocumentBackButton";
+import UsuarioSelect from "../components/UsuarioSelect";
+import {
+  PRIORIDADES_OPERACAO,
+} from "../lib/documentosOperacao";
 import type {
   OrdemServico,
   OrdemServicoEdicaoLoteItem,
@@ -54,7 +58,7 @@ const FormGroup = styled.div<{ $invalid?: boolean }>`
     font-weight: 500;
   }
 
-  input, select {
+  input, textarea, select {
     padding: 10px;
     border-radius: 6px;
     border: 1px solid ${({ $invalid }) => ($invalid ? "#ef4444" : "#d1d5db")};
@@ -88,12 +92,6 @@ const CampoCheckbox = styled.label`
     cursor: pointer;
     accent-color: #2563eb;
   }
-`;
-
-const Dica = styled.p`
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: #64748b;
 `;
 
 const ErrorText = styled.span`
@@ -181,11 +179,18 @@ const ButtonSecundario = styled(Button)`
 /* ================= TIPOS ================= */
 
 type Campo =
-  | "status"
+  | "data_abertura_ss"
   | "data_inicio_programado"
   | "data_fim_programado"
+  | "prioridade"
+  | "responsavel"
+  | "substituto"
+  | "centro_custos"
+  | "status"
   | "data_inicio_execucao"
-  | "data_fim_execucao";
+  | "responsavel_manutencao"
+  | "data_fim_execucao"
+  | "responsavel_operacao";
 
 type Habilitados = Record<Campo, boolean>;
 type Valores = Record<Campo, string>;
@@ -193,40 +198,41 @@ type Valores = Record<Campo, string>;
 const STATUS_OPCOES = [
   { valor: "ABERTA", rotulo: "Aberta" },
   { valor: "PROGRAMADA", rotulo: "Programada" },
-  { valor: "EM_EXECUCAO", rotulo: "Em execução" },
+  { valor: "EM_EXECUCAO", rotulo: "Em Execução" },
   { valor: "ENCERRADA", rotulo: "Encerrada" },
 ];
 
 function estadoInicial(): { habilitado: Habilitados; valor: Valores } {
   return {
     habilitado: {
-      status: false,
+      data_abertura_ss: false,
       data_inicio_programado: false,
       data_fim_programado: false,
+      prioridade: false,
+      responsavel: false,
+      substituto: false,
+      centro_custos: false,
+      status: false,
       data_inicio_execucao: false,
+      responsavel_manutencao: false,
       data_fim_execucao: false,
+      responsavel_operacao: false,
     },
     valor: {
-      status: "",
+      data_abertura_ss: "",
       data_inicio_programado: "",
       data_fim_programado: "",
+      prioridade: "",
+      responsavel: "",
+      substituto: "",
+      centro_custos: "",
+      status: "",
       data_inicio_execucao: "",
+      responsavel_manutencao: "",
       data_fim_execucao: "",
+      responsavel_operacao: "",
     },
   };
-}
-
-function formatarData(valor?: string | null) {
-  if (!valor) return "-";
-  const data = new Date(valor);
-  if (Number.isNaN(data.getTime())) return String(valor);
-  return data.toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 /* ================= COMPONENT ================= */
@@ -253,7 +259,9 @@ export function EdicaoLoteOsPage() {
   const [erros, setErros] = useState<OrdemServicoEdicaoLoteItem[]>([]);
   const [habilitado, setHabilitado] = useState<Habilitados>(estadoInicial().habilitado);
   const [valor, setValor] = useState<Valores>(estadoInicial().valor);
-  const [errosCampos, setErrosCampos] = useState<Partial<Record<Campo | "periodos", string>>>({});
+  const [errosCampos, setErrosCampos] = useState<
+    Partial<Record<Campo | "periodos", string>>
+  >({});
 
   const quantidade = ids.length;
 
@@ -317,6 +325,10 @@ export function EdicaoLoteOsPage() {
       nextErrors.status = "Selecione o status que será aplicado.";
     }
 
+    if (habilitado.prioridade && !valor.prioridade) {
+      nextErrors.prioridade = "Selecione a prioridade.";
+    }
+
     if (
       valor.data_inicio_programado &&
       valor.data_fim_programado &&
@@ -341,15 +353,27 @@ export function EdicaoLoteOsPage() {
 
     const payload: OrdemServicoEdicaoLotePayload = { ids_os: ids };
 
+    const stringOuNull = (campo: Campo) => (valor[campo].trim() ? valor[campo] : null);
+
     if (habilitado.status) payload.status = valor.status;
+    if (habilitado.data_abertura_ss)
+      payload.data_abertura_ss = stringOuNull("data_abertura_ss");
     if (habilitado.data_inicio_programado)
-      payload.data_inicio_programado = valor.data_inicio_programado || null;
+      payload.data_inicio_programado = stringOuNull("data_inicio_programado");
     if (habilitado.data_fim_programado)
-      payload.data_fim_programado = valor.data_fim_programado || null;
+      payload.data_fim_programado = stringOuNull("data_fim_programado");
     if (habilitado.data_inicio_execucao)
-      payload.data_inicio_execucao = valor.data_inicio_execucao || null;
+      payload.data_inicio_execucao = stringOuNull("data_inicio_execucao");
     if (habilitado.data_fim_execucao)
-      payload.data_fim_execucao = valor.data_fim_execucao || null;
+      payload.data_fim_execucao = stringOuNull("data_fim_execucao");
+    if (habilitado.prioridade) payload.prioridade = valor.prioridade;
+    if (habilitado.responsavel) payload.responsavel = stringOuNull("responsavel");
+    if (habilitado.substituto) payload.substituto = stringOuNull("substituto");
+    if (habilitado.centro_custos) payload.centro_custos = stringOuNull("centro_custos");
+    if (habilitado.responsavel_manutencao)
+      payload.responsavel_manutencao = stringOuNull("responsavel_manutencao");
+    if (habilitado.responsavel_operacao)
+      payload.responsavel_operacao = stringOuNull("responsavel_operacao");
 
     return payload;
   }
@@ -375,7 +399,6 @@ export function EdicaoLoteOsPage() {
 
       if (data.total_com_erro > 0) {
         toast.warning(`${data.total_com_erro} OS não foram alteradas.`);
-        // Recarrega para refletir as que foram gravadas.
         const { data: atualizadas } = await api.get<OrdemServico[]>("/os/lote", {
           params: { ids: ids.join(",") },
         });
@@ -428,10 +451,10 @@ export function EdicaoLoteOsPage() {
                 <tr>
                   <th>OS</th>
                   <th>Status</th>
-                  <th>Início prog.</th>
-                  <th>Fim prog.</th>
-                  <th>Início exec.</th>
-                  <th>Fim exec.</th>
+                  <th>Prioridade</th>
+                  <th>Responsável</th>
+                  <th>Resp. Manutenção</th>
+                  <th>Resp. Operação</th>
                 </tr>
               </thead>
               <tbody>
@@ -439,10 +462,10 @@ export function EdicaoLoteOsPage() {
                   <tr key={os.id_os}>
                     <td>{os.numero_os}</td>
                     <td>{os.status || "-"}</td>
-                    <td>{formatarData(os.data_inicio_programado)}</td>
-                    <td>{formatarData(os.data_fim_programado)}</td>
-                    <td>{formatarData(os.data_inicio_execucao)}</td>
-                    <td>{formatarData(os.data_fim_execucao)}</td>
+                    <td>{os.prioridade || "-"}</td>
+                    <td>{os.responsavel || "-"}</td>
+                    <td>{os.responsavel_manutencao || "-"}</td>
+                    <td>{os.responsavel_operacao || "-"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -468,6 +491,23 @@ export function EdicaoLoteOsPage() {
         {/* ===== PLANEJAMENTO ===== */}
         <SectionTitle>Planejamento</SectionTitle>
         <FormGrid>
+          <FormGroup>
+            <CampoCheckbox>
+              <input
+                type="checkbox"
+                checked={habilitado.data_abertura_ss}
+                onChange={() => alternar("data_abertura_ss")}
+              />
+              Abertura SS
+            </CampoCheckbox>
+            <input
+              type="datetime-local"
+              value={valor.data_abertura_ss}
+              disabled={!habilitado.data_abertura_ss}
+              onChange={(e) => alterarValor("data_abertura_ss", e.target.value)}
+            />
+          </FormGroup>
+
           <FormGroup $invalid={!!errosCampos.periodos}>
             <CampoCheckbox>
               <input
@@ -475,15 +515,13 @@ export function EdicaoLoteOsPage() {
                 checked={habilitado.data_inicio_programado}
                 onChange={() => alternar("data_inicio_programado")}
               />
-              Início programado
+              Início Programado
             </CampoCheckbox>
             <input
               type="datetime-local"
               value={valor.data_inicio_programado}
               disabled={!habilitado.data_inicio_programado}
-              onChange={(e) =>
-                alterarValor("data_inicio_programado", e.target.value)
-              }
+              onChange={(e) => alterarValor("data_inicio_programado", e.target.value)}
             />
           </FormGroup>
 
@@ -494,7 +532,7 @@ export function EdicaoLoteOsPage() {
                 checked={habilitado.data_fim_programado}
                 onChange={() => alternar("data_fim_programado")}
               />
-              Fim programado
+              Fim Programado
             </CampoCheckbox>
             <input
               type="datetime-local"
@@ -509,6 +547,80 @@ export function EdicaoLoteOsPage() {
         {/* ===== CONTROLE ===== */}
         <SectionTitle>Controle</SectionTitle>
         <FormGrid>
+          <FormGroup $invalid={!!errosCampos.prioridade}>
+            <CampoCheckbox>
+              <input
+                type="checkbox"
+                checked={habilitado.prioridade}
+                onChange={() => alternar("prioridade")}
+              />
+              Prioridade
+            </CampoCheckbox>
+            <select
+              value={valor.prioridade}
+              disabled={!habilitado.prioridade}
+              onChange={(e) => alterarValor("prioridade", e.target.value)}
+            >
+              <option value="">Selecione</option>
+              {PRIORIDADES_OPERACAO.map((prioridade) => (
+                <option key={prioridade.value} value={prioridade.value}>
+                  {prioridade.label}
+                </option>
+              ))}
+            </select>
+            {errosCampos.prioridade && <ErrorText>{errosCampos.prioridade}</ErrorText>}
+          </FormGroup>
+
+          <FormGroup>
+            <CampoCheckbox>
+              <input
+                type="checkbox"
+                checked={habilitado.responsavel}
+                onChange={() => alternar("responsavel")}
+              />
+              Responsável
+            </CampoCheckbox>
+            <UsuarioSelect
+              name="responsavel"
+              value={valor.responsavel}
+              disabled={!habilitado.responsavel}
+              onChange={(e) => alterarValor("responsavel", e.target.value)}
+            />
+          </FormGroup>
+
+          <FormGroup>
+            <CampoCheckbox>
+              <input
+                type="checkbox"
+                checked={habilitado.substituto}
+                onChange={() => alternar("substituto")}
+              />
+              Substituto
+            </CampoCheckbox>
+            <UsuarioSelect
+              name="substituto"
+              value={valor.substituto}
+              disabled={!habilitado.substituto}
+              onChange={(e) => alterarValor("substituto", e.target.value)}
+            />
+          </FormGroup>
+
+          <FormGroup>
+            <CampoCheckbox>
+              <input
+                type="checkbox"
+                checked={habilitado.centro_custos}
+                onChange={() => alternar("centro_custos")}
+              />
+              Centro de Custos
+            </CampoCheckbox>
+            <input
+              value={valor.centro_custos}
+              disabled={!habilitado.centro_custos}
+              onChange={(e) => alterarValor("centro_custos", e.target.value)}
+            />
+          </FormGroup>
+
           <FormGroup $invalid={!!errosCampos.status}>
             <CampoCheckbox>
               <input
@@ -537,14 +649,14 @@ export function EdicaoLoteOsPage() {
         {/* ===== LIBERAÇÃO PARA MANUTENÇÃO ===== */}
         <SectionTitle>Liberação para manutenção</SectionTitle>
         <FormGrid>
-          <FormGroup>
+          <FormGroup $invalid={!!errosCampos.periodos}>
             <CampoCheckbox>
               <input
                 type="checkbox"
                 checked={habilitado.data_inicio_execucao}
                 onChange={() => alternar("data_inicio_execucao")}
               />
-              Início da execução
+              Data/hora
             </CampoCheckbox>
             <input
               type="datetime-local"
@@ -552,21 +664,37 @@ export function EdicaoLoteOsPage() {
               disabled={!habilitado.data_inicio_execucao}
               onChange={(e) => alterarValor("data_inicio_execucao", e.target.value)}
             />
-            <Dica>Obrigatório ao encerrar a OS (se ainda não estiver na OS).</Dica>
+          </FormGroup>
+
+          <FormGroup>
+            <CampoCheckbox>
+              <input
+                type="checkbox"
+                checked={habilitado.responsavel_manutencao}
+                onChange={() => alternar("responsavel_manutencao")}
+              />
+              Responsável Manutenção
+            </CampoCheckbox>
+            <UsuarioSelect
+              name="responsavel_manutencao"
+              value={valor.responsavel_manutencao}
+              disabled={!habilitado.responsavel_manutencao}
+              onChange={(e) => alterarValor("responsavel_manutencao", e.target.value)}
+            />
           </FormGroup>
         </FormGrid>
 
         {/* ===== LIBERAÇÃO PARA OPERAÇÃO ===== */}
         <SectionTitle>Liberação para operação</SectionTitle>
         <FormGrid>
-          <FormGroup>
+          <FormGroup $invalid={!!errosCampos.periodos}>
             <CampoCheckbox>
               <input
                 type="checkbox"
                 checked={habilitado.data_fim_execucao}
                 onChange={() => alternar("data_fim_execucao")}
               />
-              Fim da execução
+              Data/hora
             </CampoCheckbox>
             <input
               type="datetime-local"
@@ -574,7 +702,23 @@ export function EdicaoLoteOsPage() {
               disabled={!habilitado.data_fim_execucao}
               onChange={(e) => alterarValor("data_fim_execucao", e.target.value)}
             />
-            <Dica>Obrigatório ao encerrar a OS (se ainda não estiver na OS).</Dica>
+          </FormGroup>
+
+          <FormGroup>
+            <CampoCheckbox>
+              <input
+                type="checkbox"
+                checked={habilitado.responsavel_operacao}
+                onChange={() => alternar("responsavel_operacao")}
+              />
+              Responsável Liberação
+            </CampoCheckbox>
+            <UsuarioSelect
+              name="responsavel_operacao"
+              value={valor.responsavel_operacao}
+              disabled={!habilitado.responsavel_operacao}
+              onChange={(e) => alterarValor("responsavel_operacao", e.target.value)}
+            />
           </FormGroup>
         </FormGrid>
 
