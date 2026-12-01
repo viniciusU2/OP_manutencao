@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
+import { useNavigate } from "react-router-dom";
 import api from "../api/api";
 import type { OrdemServico } from "../types/OrdemServico";
 import { DataTable } from "../components/ui/data-table";
 import { columns } from "../components/os/columns";
-import { EdicaoLoteOsDialog } from "../components/os/EdicaoLoteOsDialog";
 import { Button } from "../components/ui/button";
 import { DeleteModal } from "../components/DeleteModal";
 import type { AdvancedFilter } from "../components/AdvancedDocumentFilters";
@@ -20,6 +20,8 @@ interface Props {
 
 export function OsPage1({ search, status, subestacao, esquema_servicos, tipoEquipamento, advancedFilters }: Props) {
 
+  const navigate = useNavigate();
+
   const [data, setData] = useState<OrdemServico[]>([]);
   const [loading, setLoading] = useState(true);
   const [erroCarregamento, setErroCarregamento] = useState("");
@@ -32,7 +34,6 @@ export function OsPage1({ search, status, subestacao, esquema_servicos, tipoEqui
   const [openDelete, setOpenDelete] = useState(false);
   const [osSelecionada, setOsSelecionada] = useState<number | null>(null);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-  const [openEdicaoLote, setOpenEdicaoLote] = useState(false);
   const [primeiraCargaConcluida, setPrimeiraCargaConcluida] = useState(false);
 
 
@@ -275,7 +276,12 @@ async function baixarOS(os: OrdemServico) {
             {idsSelecionados.length} OS selecionada(s)
           </span>
           <div className="flex gap-2">
-            <Button size="sm" onClick={() => setOpenEdicaoLote(true)}>
+            <Button
+              size="sm"
+              onClick={() =>
+                navigate(`/os/lote-edicao?ids=${idsSelecionados.join(",")}`)
+              }
+            >
               Editar em lote
             </Button>
             <Button
@@ -303,16 +309,6 @@ async function baixarOS(os: OrdemServico) {
         open={openDelete}
         onClose={() => setOpenDelete(false)}
         onConfirm={deletarOS}
-      />
-
-      <EdicaoLoteOsDialog
-        open={openEdicaoLote}
-        onOpenChange={setOpenEdicaoLote}
-        ids={idsSelecionados}
-        onSaved={(limparSelecao) => {
-          if (limparSelecao) setRowSelection({});
-          setRefreshKey((value) => value + 1);
-        }}
       />
 
     </div>

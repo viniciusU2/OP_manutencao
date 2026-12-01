@@ -10,6 +10,7 @@ import { CreateItemInspecaoForm } from "./pages/CreateItemInspecaoForm";
 import ControleOrdemServico from "./pages/dashboard-os";
 
 import { OrdemServicoLotePage } from "./pages/OrdemServicoLotePage"
+import { EdicaoLoteOsPage } from "./pages/EdicaoLoteOsPage";
 
 import { Dashboard } from "./pages/dashboard";
 import { DashboardAnalitico } from "./pages/dashboard-analitico";
@@ -167,6 +168,7 @@ function AppContent() {
           <Route path="/controle" element={<ControleOrdemServico />} />
           <Route path="/os" element={<OrdemServicoPage />} />
           <Route path="/os/lote" element={<OrdemServicoLotePage />} />
+          <Route path="/os/lote-edicao" element={<EdicaoLoteOsPage />} />
           <Route path="/os/:id/formulario" element={<FormularioPadraoOSPage />} />
           <Route path="/os/:id" element={<OrdemServicoPage />} />
           <Route path="/ss" element={<SSPage />} />
@@ -200,6 +202,7 @@ function AppContent() {
           <Route path="/subestacaoPage" element={<SubestacoesPage />} />
           <Route path="/os" element={<OrdemServicoPage />} />
           <Route path="/os/lote" element={<OrdemServicoLotePage />} />
+          <Route path="/os/lote-edicao" element={<EdicaoLoteOsPage />} />
           <Route path="/iteminspecao" element={<CreateItemInspecaoForm />} />
           <Route path="/os/:id/formulario" element={<FormularioPadraoOSPage />} />
           <Route path="/os/:id" element={<OrdemServicoPage />} />
