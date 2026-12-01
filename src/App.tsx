@@ -5,6 +5,7 @@ import Subestacao from "./pages/Subestacao";
 import Ativo from "./pages/Ativo";
 import { AtivoDetalhe } from "./pages/Ativo_por_id";
 import { OrdemServicoPage } from "./pages/OrdemServiço";
+import { FormularioPadraoOSPage } from "./pages/FormularioPadraoOS";
 import { CreateItemInspecaoForm } from "./pages/CreateItemInspecaoForm";
 import ControleOrdemServico from "./pages/dashboard-os";
 
@@ -166,6 +167,7 @@ function AppContent() {
           <Route path="/controle" element={<ControleOrdemServico />} />
           <Route path="/os" element={<OrdemServicoPage />} />
           <Route path="/os/lote" element={<OrdemServicoLotePage />} />
+          <Route path="/os/:id/formulario" element={<FormularioPadraoOSPage />} />
           <Route path="/os/:id" element={<OrdemServicoPage />} />
           <Route path="/ss" element={<SSPage />} />
           <Route path="/ss/nova" element={<SSForm />} />
@@ -199,6 +201,7 @@ function AppContent() {
           <Route path="/os" element={<OrdemServicoPage />} />
           <Route path="/os/lote" element={<OrdemServicoLotePage />} />
           <Route path="/iteminspecao" element={<CreateItemInspecaoForm />} />
+          <Route path="/os/:id/formulario" element={<FormularioPadraoOSPage />} />
           <Route path="/os/:id" element={<OrdemServicoPage />} />
           <Route path="/lr" element={<LivroRegistro />} />
           <Route path="/item-template" element={<ItemTemplateForm />} />

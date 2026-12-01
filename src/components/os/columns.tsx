@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type { OrdemServico } from "../../types/OrdemServico";
 import { Link } from "react-router-dom";
 import { StatusBadge } from "../../components/statusBadge";
-import { Download, Trash2 } from "lucide-react";
+import { Download, FileText, Trash2 } from "lucide-react";
 import { OnlyAdmin } from "../onlyAdmin";
 
 function getTipoEquipamento(os: OrdemServico) {
@@ -118,6 +118,17 @@ export const columns = (
 
       return (
         <div className="flex gap-2">
+          {/* FORMULÁRIO PADRÃO */}
+          {os.id_os && (
+            <Link
+              to={`/os/${os.id_os}/formulario`}
+              className="text-slate-500 hover:text-slate-700 transition"
+              title="Abrir formulário padrão"
+            >
+              <FileText size={18} />
+            </Link>
+          )}
+
           {/* DOWNLOAD */}
           <button
             onClick={() => onDownload(os)}
