@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import api from "../api/api";
 import { DataTable } from "../components/ui/data-table";
 import { columns } from "../components/si/columns";
 import { toast } from "sonner";
 import { CalendarSearch } from "lucide-react";
+import { Button } from "../components/ui/button";
 import type { SI } from "../types/SI";
 import type { AdvancedFilter } from "../components/AdvancedDocumentFilters";
 import { useAuth } from "../context/AuthContext";
@@ -90,6 +92,9 @@ export function SIPage1({ search, status, subestacao, tipoEquipamento, advancedF
   const [resumo, setResumo] = useState<ResumoStatus[]>([]);
   const pageSize = 25;
 
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [copiando, setCopiando] = useState(false);
+
 async function baixarSI(si: SI) {
   try {
     const response = await api.get(`/si/${si.id_si}/download`, {
@@ -132,6 +137,40 @@ async function baixarSI(si: SI) {
       console.error("Erro ao excluir SI:", error);
       const detalhe = error?.response?.data?.detail;
       toast.error(typeof detalhe === "string" ? detalhe : "Erro ao excluir SI");
+    }
+  }
+
+  const idsSelecionados = useMemo(
+    () =>
+      data
+        .filter((si) => si.id_si != null && rowSelection[String(si.id_si)])
+        .map((si) => Number(si.id_si)),
+    [data, rowSelection]
+  );
+
+  async function copiarSelecionadas() {
+    if (idsSelecionados.length === 0) return;
+    if (!confirm(`Deseja criar uma cópia de ${idsSelecionados.length} SI?`)) return;
+
+    setCopiando(true);
+    try {
+      const { data: resposta } = await api.post("/si/copiar-lote", {
+        ids_si: idsSelecionados,
+      });
+
+      if (resposta.total_criadas > 0) {
+        toast.success(`${resposta.total_criadas} SI copiada(s) com sucesso.`);
+      }
+      if (resposta.total_com_erro > 0) {
+        toast.warning(`${resposta.total_com_erro} SI não foram copiadas.`);
+      }
+
+      setRowSelection({});
+      setRefreshKey((value) => value + 1);
+    } catch (error: any) {
+      toast.error(error?.response?.data?.detail || "Erro ao copiar as SI.");
+    } finally {
+      setCopiando(false);
     }
   }
 
@@ -184,8 +223,57 @@ async function baixarSI(si: SI) {
   );
   const totalGeral = resumo.reduce((soma, item) => soma + item.total, 0);
 
+  const colunas: ColumnDef<SI>[] = [
+    {
+      id: "selecionar",
+      enableSorting: false,
+      header: ({ table }) => (
+        <input
+          type="checkbox"
+          aria-label="Selecionar todas as SI desta página"
+          className="h-4 w-4 cursor-pointer accent-blue-600"
+          checked={table.getIsAllPageRowsSelected()}
+          ref={(elemento) => {
+            if (elemento) {
+              elemento.indeterminate =
+                table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected();
+            }
+          }}
+          onChange={table.getToggleAllPageRowsSelectedHandler()}
+        />
+      ),
+      cell: ({ row }) => (
+        <input
+          type="checkbox"
+          aria-label={`Selecionar SI ${row.original.numero_si}`}
+          className="h-4 w-4 cursor-pointer accent-blue-600"
+          checked={row.getIsSelected()}
+          disabled={!row.getCanSelect()}
+          onChange={row.getToggleSelectedHandler()}
+        />
+      ),
+    },
+    ...columns(baixarSI, deletarSI),
+  ];
+
   return (
     <div className="container mx-auto py-6">
+      {idsSelecionados.length > 0 && (
+        <div className="sticky bottom-4 z-10 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 shadow-md">
+          <span className="text-sm font-semibold text-blue-900">
+            {idsSelecionados.length} SI selecionada(s)
+          </span>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={copiarSelecionadas} disabled={copiando}>
+              {copiando ? "Copiando..." : "Criar uma cópia"}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setRowSelection({})}>
+              Limpar seleção
+            </Button>
+          </div>
+        </div>
+      )}
+
       {resumoOrdenado.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <ChipStatus
@@ -227,8 +315,12 @@ async function baixarSI(si: SI) {
         </div>
       ) : (
         <DataTable
-          columns={columns(baixarSI, deletarSI)}
+          columns={colunas}
           data={data}
+          enableRowSelection
+          rowSelection={rowSelection}
+          onRowSelectionChange={setRowSelection}
+          getRowId={(si) => String(si.id_si)}
           pagination={{ page, pageSize, total, totalPages, onPageChange: setPage }}
         />
       )}

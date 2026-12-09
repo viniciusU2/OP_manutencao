@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import api from "../api/api";
 import { DataTable } from "../components/ui/data-table";
 import { columns } from "../components/ss/columns";
 import { toast } from "sonner";
+import { Button } from "../components/ui/button";
 import type { SS } from "../types/SS";
 import type { AdvancedFilter } from "../components/AdvancedDocumentFilters";
 
@@ -32,6 +34,9 @@ export function SSPage1({
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const pageSize = 25;
+
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [copiando, setCopiando] = useState(false);
 
   async function deletarSS(ss: SS) {
     if (!confirm(`Deseja excluir a SS ${ss.numero_ss}?`)) return;
@@ -82,6 +87,40 @@ export function SSPage1({
     }
   }
 
+  const idsSelecionados = useMemo(
+    () =>
+      data
+        .filter((ss) => ss.id_ss != null && rowSelection[String(ss.id_ss)])
+        .map((ss) => Number(ss.id_ss)),
+    [data, rowSelection]
+  );
+
+  async function copiarSelecionadas() {
+    if (idsSelecionados.length === 0) return;
+    if (!confirm(`Deseja criar uma cópia de ${idsSelecionados.length} SS?`)) return;
+
+    setCopiando(true);
+    try {
+      const { data: resposta } = await api.post("/ss/copiar-lote", {
+        ids_ss: idsSelecionados,
+      });
+
+      if (resposta.total_criadas > 0) {
+        toast.success(`${resposta.total_criadas} SS copiada(s) com sucesso.`);
+      }
+      if (resposta.total_com_erro > 0) {
+        toast.warning(`${resposta.total_com_erro} SS não foram copiadas.`);
+      }
+
+      setRowSelection({});
+      setRefreshKey((value) => value + 1);
+    } catch (error: any) {
+      toast.error(error?.response?.data?.detail || "Erro ao copiar as SS.");
+    } finally {
+      setCopiando(false);
+    }
+  }
+
   useEffect(() => {
     setPage(1);
   }, [search, status, subestacao, prazo, tipoEquipamento, advancedFilters]);
@@ -121,13 +160,66 @@ export function SSPage1({
     };
   }, [page, search, status, subestacao, prazo, tipoEquipamento, advancedFilters, refreshKey, refreshToken]);
 
+  const colunas: ColumnDef<SS>[] = [
+    {
+      id: "selecionar",
+      enableSorting: false,
+      header: ({ table }) => (
+        <input
+          type="checkbox"
+          aria-label="Selecionar todas as SS desta página"
+          className="h-4 w-4 cursor-pointer accent-blue-600"
+          checked={table.getIsAllPageRowsSelected()}
+          ref={(elemento) => {
+            if (elemento) {
+              elemento.indeterminate =
+                table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected();
+            }
+          }}
+          onChange={table.getToggleAllPageRowsSelectedHandler()}
+        />
+      ),
+      cell: ({ row }) => (
+        <input
+          type="checkbox"
+          aria-label={`Selecionar SS ${row.original.numero_ss}`}
+          className="h-4 w-4 cursor-pointer accent-blue-600"
+          checked={row.getIsSelected()}
+          disabled={!row.getCanSelect()}
+          onChange={row.getToggleSelectedHandler()}
+        />
+      ),
+    },
+    ...columns(deletarSS, atenderSS, baixarSS),
+  ];
+
   if (loading) return <div className="p-6 text-gray-500">Carregando SS...</div>;
 
   return (
     <div className="container mx-auto py-6">
+      {idsSelecionados.length > 0 && (
+        <div className="sticky bottom-4 z-10 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 shadow-md">
+          <span className="text-sm font-semibold text-blue-900">
+            {idsSelecionados.length} SS selecionada(s)
+          </span>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={copiarSelecionadas} disabled={copiando}>
+              {copiando ? "Copiando..." : "Criar uma cópia"}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setRowSelection({})}>
+              Limpar seleção
+            </Button>
+          </div>
+        </div>
+      )}
+
       <DataTable
-        columns={columns(deletarSS, atenderSS, baixarSS)}
+        columns={colunas}
         data={data}
+        enableRowSelection
+        rowSelection={rowSelection}
+        onRowSelectionChange={setRowSelection}
+        getRowId={(ss) => String(ss.id_ss)}
         pagination={{ page, pageSize, total, totalPages, onPageChange: setPage }}
       />
     </div>

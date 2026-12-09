@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import api from "../api/api";
 import type { OrdemServico } from "../types/OrdemServico";
 import { DataTable } from "../components/ui/data-table";
@@ -35,6 +36,7 @@ export function OsPage1({ search, status, subestacao, esquema_servicos, tipoEqui
   const [osSelecionada, setOsSelecionada] = useState<number | null>(null);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [primeiraCargaConcluida, setPrimeiraCargaConcluida] = useState(false);
+  const [copiando, setCopiando] = useState(false);
 
 
 
@@ -164,6 +166,32 @@ async function baixarOS(os: OrdemServico) {
     [data, rowSelection]
   );
 
+  async function copiarSelecionadas() {
+    if (idsSelecionados.length === 0) return;
+    if (!confirm(`Deseja criar uma cópia de ${idsSelecionados.length} OS?`)) return;
+
+    setCopiando(true);
+    try {
+      const { data: resposta } = await api.post("/os/copiar-lote", {
+        ids_os: idsSelecionados,
+      });
+
+      if (resposta.total_criadas > 0) {
+        toast.success(`${resposta.total_criadas} OS copiada(s) com sucesso.`);
+      }
+      if (resposta.total_com_erro > 0) {
+        toast.warning(`${resposta.total_com_erro} OS não foram copiadas.`);
+      }
+
+      setRowSelection({});
+      setRefreshKey((value) => value + 1);
+    } catch (error: any) {
+      toast.error(error?.response?.data?.detail || "Erro ao copiar as OS.");
+    } finally {
+      setCopiando(false);
+    }
+  }
+
   const colunas: ColumnDef<OrdemServico>[] = [
     {
       id: "selecionar",
@@ -283,6 +311,14 @@ async function baixarOS(os: OrdemServico) {
               }
             >
               Editar em lote
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={copiarSelecionadas}
+              disabled={copiando}
+            >
+              {copiando ? "Copiando..." : "Criar uma cópia"}
             </Button>
             <Button
               size="sm"
