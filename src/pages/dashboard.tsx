@@ -2,22 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import styled from "styled-components";
 import {
-  Activity,
   AlertTriangle,
-  ArrowRight,
   CalendarDays,
   ClipboardList,
   FileText,
   Loader2,
-  Maximize2,
-  Network,
-  Pencil,
   RefreshCcw,
+  Search,
   Wrench,
   X,
 } from "lucide-react";
 import api from "../api/api";
-import EditorUnifilar from "../components/unifilar/EditorUnifilar";
 import { StatsCard } from "../components/StatsCard";
 import { useAuth } from "../context/AuthContext";
 import { filtroInicialInstalacao } from "../lib/instalacaoPreferida";
@@ -88,30 +83,6 @@ interface Subestacao {
   status?: string;
   tipo_instalacao?: string;
 }
-interface DiagramaResumo {
-  id_subestacao: number;
-  nome: string;
-  tipo_instalacao?: string | null;
-  total_componentes: number;
-  total_ligacoes: number;
-  atualizado_em: string | null;
-}
-
-/** Linha de transmissao nao tem patio proprio, portanto nao tem unifilar. */
-const ehLinhaInstalacao = (tipo?: string) => (tipo ?? "").toUpperCase().startsWith("LINHA");
-
-const formatarAtualizacao = (valor?: string | null) => {
-  if (!valor) return "";
-  const data = new Date(valor);
-  if (Number.isNaN(data.getTime())) return "";
-  return data.toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};
 
 const Page = styled.div`
   display: grid;
@@ -226,182 +197,6 @@ const Select = styled.select`
   @media (max-width: 640px) {
     width: 100%;
     min-width: 0;
-  }
-`;
-
-const UnifilarCard = styled.section`
-  overflow: hidden;
-  border: 1px solid #bfdbfe;
-  border-radius: 10px;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-`;
-
-const UnifilarBand = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 18px;
-  background: linear-gradient(135deg, #eff6ff 0%, #ffffff 65%);
-
-  @media (max-width: 820px) {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-`;
-
-const UnifilarIcone = styled.div`
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
-  background: #2563eb;
-  color: #ffffff;
-  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
-`;
-
-const UnifilarTexto = styled.div`
-  flex: 1 1 240px;
-  min-width: 0;
-
-  span {
-    display: inline-block;
-    margin-bottom: 2px;
-    color: #2563eb;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-
-  h2 {
-    margin: 0;
-    color: #0f172a;
-    font-size: 17px;
-    font-weight: 700;
-    line-height: 1.25;
-  }
-
-  p {
-    margin: 3px 0 0;
-    color: #64748b;
-    font-size: 12px;
-  }
-`;
-
-const UnifilarAcoes = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-
-  @media (max-width: 480px) {
-    width: 100%;
-
-    button {
-      flex: 1 1 140px;
-    }
-  }
-`;
-
-const UnifilarPrimario = styled.button`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 0 16px;
-  border: 1px solid #2563eb;
-  border-radius: 8px;
-  background: #2563eb;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:hover {
-    background: #1d4ed8;
-    border-color: #1d4ed8;
-  }
-`;
-
-const UnifilarSecundario = styled.button`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: #475569;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:hover {
-    background: #ffffff;
-    border-color: #cbd5e1;
-  }
-`;
-
-const UnifilarCanvas = styled.div`
-  position: relative;
-  height: clamp(380px, 60vh, 640px);
-  background: #f8fafc;
-  border-top: 1px solid #e2e8f0;
-  border-bottom: 1px solid #e2e8f0;
-
-  .react-flow__node {
-    cursor: pointer;
-  }
-
-  @media (max-width: 640px) {
-    height: 340px;
-  }
-`;
-
-const UnifilarRodape = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 18px;
-  background: #ffffff;
-
-  span {
-    color: #64748b;
-    font-size: 11px;
-  }
-
-  button {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    flex: 0 0 auto;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: #1d4ed8;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  button:hover {
-    text-decoration: underline;
-  }
-
-  @media (max-width: 640px) {
-    align-items: flex-start;
-    flex-direction: column;
-
-    span {
-      line-height: 1.4;
-    }
   }
 `;
 
@@ -525,6 +320,19 @@ const DeadlineColumn = styled.div`
   gap: 8px;
   min-width: 72px;
   text-align: center;
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 6px 2px;
+  transition: background-color 140ms ease, transform 140ms ease;
+
+  &:hover {
+    background: #f1f5f9;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
 `;
 
 const DeadlineValue = styled.strong`
@@ -811,6 +619,16 @@ function daysUntil(value?: string | null) {
   return Math.round((deadline.getTime() - today.getTime()) / DAY_MS);
 }
 
+function prazoDe(days: number | null): string | null {
+  if (days === null || days > 180) return null;
+  if (days < 0) return "Vencidas";
+  if (days === 0) return "Hoje";
+  if (days <= 7) return "1–7 dias";
+  if (days <= 30) return "8–30 dias";
+  if (days <= 60) return "31–60 dias";
+  return "61–180 dias";
+}
+
 export function Dashboard() {
   const navigate = useNavigate();
   const { usuario } = useAuth();
@@ -822,9 +640,7 @@ export function Dashboard() {
   const [inspecoes, setInspecoes] = useState<Inspecao[]>([]);
   const [relatorios, setRelatorios] = useState<RelatorioManutencao[]>([]);
   const [subestacoes, setSubestacoes] = useState<Subestacao[]>([]);
-  const [diagramasUnifilar, setDiagramasUnifilar] = useState<DiagramaResumo[]>([]);
   const [filtroSubestacao, setFiltroSubestacao] = useState("");
-  const [unifilarTelaCheia, setUnifilarTelaCheia] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [periodoInspecoes, setPeriodoInspecoes] = useState(3);
@@ -832,13 +648,15 @@ export function Dashboard() {
   const [responsavelGraficoOS, setResponsavelGraficoOS] = useState<"emissor" | "editor">("emissor");
   const [responsavelGraficoRelatorio, setResponsavelGraficoRelatorio] = useState<"emissor" | "editor">("emissor");
   const [documentoGrafico, setDocumentoGrafico] = useState<"ss" | "os" | "si">("ss");
+  const [prazoSelecionado, setPrazoSelecionado] = useState<string | null>(null);
+  const [buscaSSPrazo, setBuscaSSPrazo] = useState("");
 
   async function fetchData() {
     setLoading(true);
     setError("");
 
     try {
-      const [ativosRes, osRes, ssRes, siRes, subRes, inspecoesRes, relatoriosRes, diagramasRes] = await Promise.all([
+      const [ativosRes, osRes, ssRes, siRes, subRes, inspecoesRes, relatoriosRes] = await Promise.all([
         api.get("/ativo"),
         api.get("/os"),
         api.get("/ss"),
@@ -846,7 +664,6 @@ export function Dashboard() {
         api.get("/subestacao"),
         api.get("/inspecoes", { params: { limit: 5000 } }),
         api.get("/relatorios-manutencao", { params: { page: 1, page_size: 5000 } }),
-        api.get("/unifilar/diagramas").catch(() => ({ data: [] })),
       ]);
 
       setAtivos(asArray<Ativo>(ativosRes.data));
@@ -856,7 +673,6 @@ export function Dashboard() {
       setSubestacoes(asArray<Subestacao>(subRes.data));
       setInspecoes(asArray<Inspecao>(inspecoesRes.data));
       setRelatorios(asArray<RelatorioManutencao>(relatoriosRes.data));
-      setDiagramasUnifilar(asArray<DiagramaResumo>(diagramasRes.data));
 
     } catch {
       setError("Nao foi possivel carregar todos os indicadores.");
@@ -880,32 +696,6 @@ export function Dashboard() {
       return acc;
     }, {});
   }, [subestacoes]);
-
-  const subestacaoSelecionada = filtroSubestacao
-    ? subestacaoById[Number(filtroSubestacao)]
-    : undefined;
-  const diagramaSelecionado = filtroSubestacao
-    ? diagramasUnifilar.find((d) => Number(d.id_subestacao) === Number(filtroSubestacao))
-    : undefined;
-
-  // Fecha a modal ao trocar a instalacao e trava o scroll do fundo enquanto aberta.
-  useEffect(() => {
-    setUnifilarTelaCheia(false);
-  }, [filtroSubestacao]);
-
-  useEffect(() => {
-    if (!unifilarTelaCheia) return;
-    const overflowOriginal = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const aoTeclar = (evento: KeyboardEvent) => {
-      if (evento.key === "Escape") setUnifilarTelaCheia(false);
-    };
-    window.addEventListener("keydown", aoTeclar);
-    return () => {
-      document.body.style.overflow = overflowOriginal;
-      window.removeEventListener("keydown", aoTeclar);
-    };
-  }, [unifilarTelaCheia]);
 
   const filtered = useMemo(() => {
     const bySub = (item: { id_subestacao?: number | null; instalacao?: string }) => {
@@ -974,6 +764,24 @@ export function Dashboard() {
   }, [filtered.ss]);
 
   const maxSsDeadline = Math.max(1, ...ssDeadlines.map((item) => item.count));
+
+  const ssDoPrazo = useMemo(() => {
+    if (!prazoSelecionado) return [];
+    return filtered.ss.filter((item) => {
+      if (!isOpenStatus(item.status)) return false;
+      return prazoDe(daysUntil(item.data_hora_limite)) === prazoSelecionado;
+    });
+  }, [prazoSelecionado, filtered.ss]);
+
+  const ssDoPrazoFiltradas = useMemo(() => {
+    const termo = buscaSSPrazo.trim().toLowerCase();
+    if (!termo) return ssDoPrazo;
+    return ssDoPrazo.filter((item) =>
+      [item.numero_ss, item.instalacao, item.descricao_problema, item.prioridade]
+        .filter(Boolean)
+        .some((valor) => String(valor).toLowerCase().includes(termo))
+    );
+  }, [ssDoPrazo, buscaSSPrazo]);
 
   const inspectionStatus = useMemo(() => {
     const limite = new Date();
@@ -1181,148 +989,6 @@ export function Dashboard() {
         </Select>
       </FilterBand>
 
-      {subestacaoSelecionada && !ehLinhaInstalacao(subestacaoSelecionada.tipo_instalacao) && (
-        <UnifilarCard>
-          <UnifilarBand>
-            <UnifilarIcone>
-              <Network size={22} />
-            </UnifilarIcone>
-            <UnifilarTexto>
-              <span>Diagrama unifilar</span>
-              <h2>{subestacaoSelecionada.nome}</h2>
-              <p>
-                {diagramaSelecionado
-                  ? `${diagramaSelecionado.total_componentes} componentes · ${diagramaSelecionado.total_ligacoes} ligações${
-                      formatarAtualizacao(diagramaSelecionado.atualizado_em)
-                        ? ` · atualizado em ${formatarAtualizacao(diagramaSelecionado.atualizado_em)}`
-                        : ""
-                    }`
-                  : "Nenhum diagrama salvo para esta instalação ainda."}
-              </p>
-            </UnifilarTexto>
-            <UnifilarAcoes>
-              {diagramaSelecionado ? (
-                <UnifilarPrimario
-                  type="button"
-                  onClick={() => setUnifilarTelaCheia(true)}
-                  title="Abre o diagrama em uma modal ocupando a tela inteira"
-                >
-                  <Maximize2 size={16} />
-                  Abrir em tela cheia
-                </UnifilarPrimario>
-              ) : (
-                <UnifilarPrimario
-                  type="button"
-                  onClick={() => navigate(`/subestacoes/${subestacaoSelecionada.id_subestacao}/unifilar`)}
-                >
-                  Criar unifilar
-                  <ArrowRight size={16} />
-                </UnifilarPrimario>
-              )}
-              <UnifilarSecundario type="button" onClick={() => navigate("/unifilar")}>
-                Todos os diagramas
-              </UnifilarSecundario>
-            </UnifilarAcoes>
-          </UnifilarBand>
-
-          <UnifilarCanvas>
-            <EditorUnifilar
-              key={subestacaoSelecionada.id_subestacao}
-              idSubestacao={subestacaoSelecionada.id_subestacao}
-              nomeSubestacao={subestacaoSelecionada.nome}
-              podeEditar={false}
-              compacto
-            />
-          </UnifilarCanvas>
-
-          <UnifilarRodape>
-            <span>
-              {diagramaSelecionado
-                ? "Desenho real ampliado no topo do arranjo · arraste para explorar · use “Ver tudo” para o diagrama completo · clique no equipamento para abrir o ativo"
-                : "Nenhum diagrama salvo. Use “Criar unifilar” para montar o arranjo no editor."}
-            </span>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => navigate(`/subestacoes/${subestacaoSelecionada.id_subestacao}/sage`)}
-              >
-                <Activity size={14} />
-                Modo SAGE
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate(`/subestacoes/${subestacaoSelecionada.id_subestacao}/unifilar`)}
-              >
-                {diagramaSelecionado ? "Editar diagrama" : "Criar diagrama"}
-                <ArrowRight size={14} />
-              </button>
-            </div>
-          </UnifilarRodape>
-        </UnifilarCard>
-      )}
-
-      {unifilarTelaCheia && subestacaoSelecionada && !ehLinhaInstalacao(subestacaoSelecionada.tipo_instalacao) && (
-        <div
-          className="fixed inset-0 z-[100] flex bg-slate-950/85 sm:p-3"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Diagrama unifilar ${subestacaoSelecionada.nome}`}
-          onMouseDown={(evento) => {
-            if (evento.target === evento.currentTarget) setUnifilarTelaCheia(false);
-          }}
-        >
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white shadow-2xl sm:rounded-xl">
-            <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 sm:px-4">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-blue-600 text-white">
-                <Network size={16} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-blue-700">
-                  Diagrama unifilar
-                </p>
-                <h2 className="truncate text-sm font-bold text-slate-900">
-                  {subestacaoSelecionada.nome}
-                </h2>
-              </div>
-              <span className="hidden text-[11px] text-slate-500 md:block">
-                {diagramaSelecionado
-                  ? `${diagramaSelecionado.total_componentes} componentes · ${diagramaSelecionado.total_ligacoes} ligações · clique no equipamento para abrir o ativo`
-                  : "Sem diagrama salvo para esta instalação"}
-              </span>
-              <div className="ml-auto flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => navigate(`/subestacoes/${subestacaoSelecionada.id_subestacao}/unifilar`)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  title="Abre o diagrama no editor completo"
-                >
-                  <Pencil size={14} />
-                  Abrir no editor
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUnifilarTelaCheia(false)}
-                  aria-label="Fechar tela cheia"
-                  title="Fechar (Esc)"
-                  className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </header>
-            <div className="relative min-h-0 flex-1 bg-slate-50">
-              <EditorUnifilar
-                key={`tela-cheia-${subestacaoSelecionada.id_subestacao}`}
-                idSubestacao={subestacaoSelecionada.id_subestacao}
-                nomeSubestacao={subestacaoSelecionada.nome}
-                podeEditar={false}
-                compacto
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Galeria de fotos de inspeção removida do dashboard.
         {fotoAtual && !fotoAtualComErro ? (
           <FeaturedImage
@@ -1448,7 +1114,16 @@ export function Dashboard() {
 
         <DeadlineChart>
           {ssDeadlines.map((item) => (
-            <DeadlineColumn key={item.label} title={`${item.label}: ${item.count} SS`}>
+            <DeadlineColumn
+              key={item.label}
+              title={`Clique para ver as SS ${item.label.toLowerCase()}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => setPrazoSelecionado(item.label)}
+              onKeyDown={(evento) => {
+                if (evento.key === "Enter" || evento.key === " ") setPrazoSelecionado(item.label);
+              }}
+            >
               <DeadlineValue>{item.count}</DeadlineValue>
               <DeadlineTrack>
                 <DeadlineBar
@@ -1461,6 +1136,94 @@ export function Dashboard() {
           ))}
         </DeadlineChart>
       </Panel>
+
+      {prazoSelecionado && (
+        <div
+          className="fixed inset-0 z-[100] flex items-start justify-center bg-slate-950/60 p-4 sm:p-8"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`SS ${prazoSelecionado.toLowerCase()}`}
+          onMouseDown={(evento) => {
+            if (evento.target === evento.currentTarget) {
+              setPrazoSelecionado(null);
+              setBuscaSSPrazo("");
+            }
+          }}
+        >
+          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+            <header className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
+              <AlertTriangle size={18} className="text-red-600" />
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">SS {prazoSelecionado.toLowerCase()}</h2>
+                <p className="text-xs text-slate-500">{ssDoPrazo.length} SS nesta faixa</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrazoSelecionado(null);
+                  setBuscaSSPrazo("");
+                }}
+                aria-label="Fechar"
+                className="ml-auto grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            <div className="border-b border-slate-200 px-4 py-2">
+              <div className="relative">
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={buscaSSPrazo}
+                  onChange={(evento) => setBuscaSSPrazo(evento.target.value)}
+                  placeholder="Filtrar por número, instalação, descrição ou prioridade"
+                  className="h-10 w-full rounded-lg border border-slate-300 pl-9 pr-3 text-sm focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-slate-50">
+                  <tr className="border-b border-slate-200 text-left text-xs font-semibold text-slate-600">
+                    <th className="px-4 py-2">SS</th>
+                    <th className="px-4 py-2">Instalação</th>
+                    <th className="px-4 py-2">Descrição</th>
+                    <th className="px-4 py-2">Prioridade</th>
+                    <th className="px-4 py-2">Limite</th>
+                    <th className="px-4 py-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ssDoPrazoFiltradas.length ? (
+                    ssDoPrazoFiltradas.map((item) => (
+                      <tr key={item.id_ss ?? item.numero_ss} className="border-b border-slate-100">
+                        <td className="px-4 py-2 font-semibold text-slate-800">{item.numero_ss}</td>
+                        <td className="px-4 py-2 text-slate-600">{item.instalacao || "-"}</td>
+                        <td className="px-4 py-2 text-slate-600">{item.descricao_problema || "-"}</td>
+                        <td className="px-4 py-2 text-slate-600">{item.prioridade || "-"}</td>
+                        <td className="whitespace-nowrap px-4 py-2 text-slate-600">
+                          {item.data_hora_limite
+                            ? new Date(item.data_hora_limite).toLocaleDateString("pt-BR")
+                            : "-"}
+                        </td>
+                        <td className="px-4 py-2 text-slate-600">{item.status || "-"}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                        {buscaSSPrazo ? "Nenhuma SS encontrada para o filtro." : "Nenhuma SS nesta faixa."}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Panel>
         <PanelHeader>
