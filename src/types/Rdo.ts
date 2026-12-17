@@ -37,11 +37,15 @@ export type Rdo = {
   revisao: string;
   sistema: string;
   emissor: string;
+  turno?: string | null;
   arquivo_pdf?: string | null;
   status: RdoStatus | string;
   criado_por?: number | null;
   editado_por?: number | null;
   validado_por?: number | null;
+  criado_por_nome?: string | null;
+  editado_por_nome?: string | null;
+  validado_por_nome?: string | null;
   criado_em?: string | null;
   atualizado_em?: string | null;
   validado_em?: string | null;
@@ -53,6 +57,7 @@ export type RdoHistorico = {
   id_historico: number;
   id_rdo: number;
   id_usuario?: number | null;
+  usuario_nome?: string | null;
   acao: string;
   campo_alterado?: string | null;
   valor_anterior?: string | null;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   CheckCircle2,
+  Copy,
   Download,
   Eye,
   FileText,
@@ -49,9 +50,17 @@ type RdoForm = {
   revisao: string;
   sistema: string;
   emissor: string;
+  turno: string;
   arquivo_pdf: string;
   status: string;
 };
+
+const turnosOperador = [
+  "00h00min às 07h00min - Noite - Romes Eduardo",
+  "07h00min às 15h00min - Manhã - Gilberto Mendes",
+  "15h00min às 23h00min - Tarde - Francisco José",
+  "23h00min às 23h59min - Noite - Sueli Sampaio",
+];
 
 const rdoInicial: RdoForm = {
   data_rdo: new Date().toISOString().slice(0, 10),
@@ -60,6 +69,7 @@ const rdoInicial: RdoForm = {
   revisao: "00",
   sistema: "RIALMA V",
   emissor: "",
+  turno: "",
   arquivo_pdf: "",
   status: "RASCUNHO",
 };
@@ -216,6 +226,7 @@ export default function RdoPage() {
         revisao: data.revisao,
         sistema: data.sistema,
         emissor: data.emissor,
+        turno: data.turno ?? "",
         arquivo_pdf: data.arquivo_pdf ?? "",
         status: data.status,
       });
@@ -338,6 +349,45 @@ export default function RdoPage() {
     }
   }
 
+  async function duplicarRdo() {
+    if (!podeAlterar) return;
+    if (!selecionado) return;
+
+    const novaData = window.prompt(
+      "Data do novo RDO (YYYY-MM-DD):",
+      new Date().toISOString().slice(0, 10)
+    );
+    if (!novaData) return;
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(novaData)) {
+      toast.error("Data invalida. Use o formato YYYY-MM-DD.");
+      return;
+    }
+
+    try {
+      const { data } = await api.post<Rdo>(`/rdo/${selecionado.id_rdo}/duplicar`, {
+        data_rdo: novaData,
+      });
+      setSelecionado(data);
+      setForm({
+        data_rdo: data.data_rdo,
+        titulo: data.titulo,
+        codigo_procedimento: data.codigo_procedimento,
+        revisao: data.revisao,
+        sistema: data.sistema,
+        emissor: data.emissor,
+        turno: data.turno ?? "",
+        arquivo_pdf: data.arquivo_pdf ?? "",
+        status: data.status,
+      });
+      setTelaAtiva("dados");
+      await carregarRdos();
+      toast.success("RDO duplicado com sucesso");
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail ?? "Erro ao duplicar RDO");
+    }
+  }
+
   async function adicionarConfiguracao() {
     if (!podeAlterar) return;
     if (!selecionado || !configForm.equipamento.trim() || !configForm.estado.trim()) {
@@ -434,6 +484,12 @@ export default function RdoPage() {
             {selecionado
               ? `${formatarData(form.data_rdo)} - ${form.sistema}`
               : "Selecione um RDO existente ou inicie um novo relatório diário."}
+            {selecionado?.editado_por_nome && (
+              <span className="ml-2 text-xs text-slate-400">
+                Editado por {selecionado.editado_por_nome}
+                {selecionado.atualizado_em ? ` em ${formatarDataHora(selecionado.atualizado_em)}` : ""}
+              </span>
+            )}
           </p>
         </div>
 
@@ -444,6 +500,12 @@ export default function RdoPage() {
                 <Download size={16} />
                 Exportar PDF
               </Button>
+              {podeAlterar && (
+                <Button type="button" variant="outline" onClick={duplicarRdo}>
+                  <Copy size={16} />
+                  Duplicar
+                </Button>
+              )}
               <OnlyAdmin>
                 <Button type="button" variant="destructive" onClick={excluirRdo}>
                   <Trash2 size={16} />
@@ -681,6 +743,22 @@ export default function RdoPage() {
                 <label className="grid gap-1 text-sm font-medium text-slate-700">
                   Emissor
                   <Input disabled={!podeAlterar} value={form.emissor} onChange={(event) => setForm((prev) => ({ ...prev, emissor: event.target.value }))} />
+                </label>
+                <label className="grid gap-1 text-sm font-medium text-slate-700">
+                  Turno do operador
+                  <select
+                    disabled={!podeAlterar}
+                    value={form.turno}
+                    onChange={(event) => setForm((prev) => ({ ...prev, turno: event.target.value }))}
+                    className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
+                  >
+                    <option value="">Selecione o turno</option>
+                    {turnosOperador.map((turno) => (
+                      <option key={turno} value={turno}>
+                        {turno}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label className="grid gap-1 text-sm font-medium text-slate-700">
                   Status
@@ -948,6 +1026,7 @@ export default function RdoPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Data</TableHead>
+                  <TableHead>Usuário</TableHead>
                   <TableHead>Acao</TableHead>
                   <TableHead>Campo</TableHead>
                   <TableHead>Observacao</TableHead>
@@ -957,6 +1036,7 @@ export default function RdoPage() {
                 {historico.map((item) => (
                   <TableRow key={item.id_historico}>
                     <TableCell>{formatarDataHora(item.criado_em)}</TableCell>
+                    <TableCell>{item.usuario_nome ?? "-"}</TableCell>
                     <TableCell>{item.acao}</TableCell>
                     <TableCell>{item.campo_alterado ?? "-"}</TableCell>
                     <TableCell>{item.observacao ?? item.valor_novo ?? "-"}</TableCell>
