@@ -38,6 +38,7 @@ export type Rdo = {
   sistema: string;
   emissor: string;
   turno?: string | null;
+  operador?: string | null;
   arquivo_pdf?: string | null;
   status: RdoStatus | string;
   criado_por?: number | null;

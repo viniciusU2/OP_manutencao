@@ -32,7 +32,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import "./index.css";
 import type { JSX } from "react";
 import { Toaster } from "./components/ui/sonner"
-import { FULL_ACCESS_ROLES, OPERATIONAL_ACCESS_ROLES, SI_ACCESS_ROLES, isOperator } from "./lib/permissions";
+import { FULL_ACCESS_ROLES, OPERATIONAL_ACCESS_ROLES, SI_ACCESS_ROLES, RDO_ACCESS_ROLES, isOperator } from "./lib/permissions";
 import { SIPage } from "./pages/SIPage";
 import SIForm from "./pages/SIForm";
 import { SSForm } from "./pages/SSForm"
@@ -183,11 +183,15 @@ function AppContent() {
           <Route path="/si/:id" element={<SIForm />} />
         </Route>
 
+        {/* 🔒 RDO — acessível ao operador (Centro de Operações) */}
+        <Route element={<RoleRoute allowedRoles={RDO_ACCESS_ROLES} />}>
+          <Route path="/rdo" element={<RdoPage />} />
+        </Route>
+
         <Route element={<RoleRoute allowedRoles={OPERATIONAL_ACCESS_ROLES} />}>
           <Route path="/csd-monitor" element={<CsdMonitorPage />} />
           <Route path="/csd-monitor/importar" element={<CsdImportPage />} />
           <Route path="/csd-monitor/controle" element={<CsdControlPage />} />
-          <Route path="/rdo" element={<RdoPage />} />
           <Route path="/sobreaviso" element={<SobreavisoPage />} />
           <Route path="/relatorios-manutencao" element={<RelatoriosManutencaoControlePage />} />
           <Route path="/relatorios-manutencao/inspecoes" element={<ImportarInspecoesRelatorioPage />} />

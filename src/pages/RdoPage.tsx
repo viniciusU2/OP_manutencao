@@ -40,7 +40,7 @@ import {
   TableRow,
 } from "../components/ui/table";
 import { Textarea } from "../components/ui/textarea";
-import { canAccessOperational, canDelete } from "../lib/permissions";
+import { canAccessRdo, canDelete } from "../lib/permissions";
 import type { Rdo, RdoConfiguracaoSistema, RdoEvento, RdoHistorico } from "../types/Rdo";
 
 type RdoForm = {
@@ -51,16 +51,31 @@ type RdoForm = {
   sistema: string;
   emissor: string;
   turno: string;
+  operador: string;
   arquivo_pdf: string;
   status: string;
 };
 
 const turnosOperador = [
-  "00h00min às 07h00min - Noite - Romes Eduardo",
-  "07h00min às 15h00min - Manhã - Gilberto Mendes",
-  "15h00min às 23h00min - Tarde - Francisco José",
-  "23h00min às 23h59min - Noite - Sueli Sampaio",
+  "00h00min às 07h00min",
+  "07h00min às 15h00min",
+  "15h00min às 23h00min",
+  "23h00min às 23h59min",
 ];
+
+const operadores = [
+  "Romes Eduardo",
+  "Gilberto Mendes",
+  "Francisco José",
+  "Sueli Sampaio",
+];
+
+const operadorPorTurno: Record<string, string> = {
+  "00h00min às 07h00min": "Romes Eduardo",
+  "07h00min às 15h00min": "Gilberto Mendes",
+  "15h00min às 23h00min": "Francisco José",
+  "23h00min às 23h59min": "Sueli Sampaio",
+};
 
 const rdoInicial: RdoForm = {
   data_rdo: new Date().toISOString().slice(0, 10),
@@ -70,6 +85,7 @@ const rdoInicial: RdoForm = {
   sistema: "RIALMA V",
   emissor: "",
   turno: "",
+  operador: "",
   arquivo_pdf: "",
   status: "RASCUNHO",
 };
@@ -168,7 +184,7 @@ function badgeVariant(status: string) {
 
 export default function RdoPage() {
   const { usuario } = useAuth();
-  const podeAlterar = canAccessOperational(usuario?.role);
+  const podeAlterar = canAccessRdo(usuario?.role);
   const podeExcluir = canDelete(usuario?.role);
   const [rdos, setRdos] = useState<Rdo[]>([]);
   const [selecionado, setSelecionado] = useState<Rdo | null>(null);
@@ -227,6 +243,7 @@ export default function RdoPage() {
         sistema: data.sistema,
         emissor: data.emissor,
         turno: data.turno ?? "",
+        operador: data.operador ?? "",
         arquivo_pdf: data.arquivo_pdf ?? "",
         status: data.status,
       });
@@ -377,6 +394,7 @@ export default function RdoPage() {
         sistema: data.sistema,
         emissor: data.emissor,
         turno: data.turno ?? "",
+        operador: data.operador ?? "",
         arquivo_pdf: data.arquivo_pdf ?? "",
         status: data.status,
       });
@@ -745,17 +763,40 @@ export default function RdoPage() {
                   <Input disabled={!podeAlterar} value={form.emissor} onChange={(event) => setForm((prev) => ({ ...prev, emissor: event.target.value }))} />
                 </label>
                 <label className="grid gap-1 text-sm font-medium text-slate-700">
-                  Turno do operador
+                  Turno
                   <select
                     disabled={!podeAlterar}
                     value={form.turno}
-                    onChange={(event) => setForm((prev) => ({ ...prev, turno: event.target.value }))}
+                    onChange={(event) => {
+                      const turno = event.target.value;
+                      setForm((prev) => ({
+                        ...prev,
+                        turno,
+                        operador: operadorPorTurno[turno] ?? prev.operador,
+                      }));
+                    }}
                     className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
                   >
                     <option value="">Selecione o turno</option>
                     {turnosOperador.map((turno) => (
                       <option key={turno} value={turno}>
                         {turno}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-sm font-medium text-slate-700">
+                  Operador
+                  <select
+                    disabled={!podeAlterar}
+                    value={form.operador}
+                    onChange={(event) => setForm((prev) => ({ ...prev, operador: event.target.value }))}
+                    className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
+                  >
+                    <option value="">Selecione o operador</option>
+                    {operadores.map((operador) => (
+                      <option key={operador} value={operador}>
+                        {operador}
                       </option>
                     ))}
                   </select>
