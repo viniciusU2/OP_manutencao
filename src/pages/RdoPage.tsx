@@ -18,6 +18,7 @@ import { toast } from "sonner";
 
 import api from "../api/api";
 import Container from "../components/Container";
+import type { Subestacao } from "../types/Subestacao";
 import { useAuth } from "../context/AuthContext";
 import { OnlyAdmin } from "../components/onlyAdmin";
 import { Badge } from "../components/ui/badge";
@@ -193,6 +194,7 @@ export default function RdoPage() {
   const [configForm, setConfigForm] = useState<RdoConfiguracaoSistema>(configuracaoInicial);
   const [eventoForm, setEventoForm] = useState<RdoEvento>(eventoInicial);
   const [filtros, setFiltros] = useState({ data: "", sistema: "all", status: "all", busca: "" });
+  const [subestacoes, setSubestacoes] = useState<Subestacao[]>([]);
   const [telaAtiva, setTelaAtiva] = useState<TelaRdo>("consulta");
   const [loading, setLoading] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -264,6 +266,13 @@ export default function RdoPage() {
 
   useEffect(() => {
     void carregarRdos();
+  }, []);
+
+  useEffect(() => {
+    api
+      .get<Subestacao[]>("/subestacao/ativas")
+      .then(({ data }) => setSubestacoes(Array.isArray(data) ? data : []))
+      .catch(() => setSubestacoes([]));
   }, []);
 
   async function salvarRdo() {
@@ -981,7 +990,23 @@ export default function RdoPage() {
                       ))}
                     </select>
                     <Input disabled={!podeAlterar} value={eventoForm.sistema ?? ""} onChange={(event) => setEventoForm((prev) => ({ ...prev, sistema: event.target.value }))} placeholder="Sistema" />
-                    <Input disabled={!podeAlterar} value={eventoForm.subestacao ?? ""} onChange={(event) => setEventoForm((prev) => ({ ...prev, subestacao: event.target.value }))} placeholder="SE" />
+                    <select
+                      disabled={!podeAlterar}
+                      value={eventoForm.subestacao ?? ""}
+                      onChange={(event) => setEventoForm((prev) => ({ ...prev, subestacao: event.target.value }))}
+                      className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
+                      title="Instalação"
+                    >
+                      <option value="">Instalação</option>
+                      {eventoForm.subestacao && !subestacoes.some((item) => item.nome === eventoForm.subestacao) && (
+                        <option value={eventoForm.subestacao}>{eventoForm.subestacao}</option>
+                      )}
+                      {subestacoes.map((subestacao) => (
+                        <option key={subestacao.id_subestacao ?? subestacao.nome} value={subestacao.nome}>
+                          {subestacao.nome}
+                        </option>
+                      ))}
+                    </select>
                     <Input disabled={!podeAlterar} value={eventoForm.status_evento ?? ""} onChange={(event) => setEventoForm((prev) => ({ ...prev, status_evento: event.target.value }))} placeholder="Status" />
                     <Input disabled={!podeAlterar} type="time" value={eventoForm.hora_inicio ?? ""} onChange={(event) => setEventoForm((prev) => ({ ...prev, hora_inicio: event.target.value }))} />
                     <Input disabled={!podeAlterar} type="time" value={eventoForm.hora_fim ?? ""} onChange={(event) => setEventoForm((prev) => ({ ...prev, hora_fim: event.target.value }))} />
