@@ -24,6 +24,7 @@ import {
   ,BrainCircuit
   ,Images
   ,Network
+  ,BookOpen
 } from "lucide-react"
 
 import { useAuth } from "../context/AuthContext"
@@ -405,12 +406,14 @@ const menu = [
   { name: "Relatórios", path: "/relatorios-manutencao", icon: Images, restricted: true },
   { name: "Downloads", path: "/downloads", icon: Download, restricted: true },
   { name: "Perfis", path: "/perfis", icon: UserCog, restricted: true, adminOnly: true },
+  { name: "Consulta Operacional", path: "/consulta-operacional", icon: BookOpen, restricted: true },
 
 
 ]
 
 const menuGroups = [
   { name: "Cadastros", paths: ["/subestacaoPage", "/unifilar", "/ativo", "/funcoes-operacao", "/problemas-tipicos"] },
+  { name: "Opera\u00e7\u00e3o", paths: ["/consulta-operacional"] },
   { name: "OS-SS-SI", paths: ["/controle", "/ss", "/si", "/rdo", "/sobreaviso"] },
   { name: "Plano manutenção", paths: ["/planos-manutencao", "/planos-manutencao/dashboard", "/planos-manutencao/simulacao-anual", "/planos-manutencao/execucoes", "/inspecoes", "/relatorios-manutencao"] },
   { name: "Administração", paths: ["/downloads", "/perfis"] },
@@ -483,10 +486,9 @@ export default function Layout() {
               const items=visibleMenu.filter(item=>group.paths.includes(item.path));
               if(!items.length)return null;
               const groupActive=items.some(item=>item.path===activePath);
-              // Menu limpo para o operador: com um único item visível, o grupo
-              // vira link direto em vez de dropdown. Os demais perfis ficam
-              // exatamente como antes.
-              if (items.length === 1 && isOperator(usuario?.role)) {
+              // Menu limpo: grupos com um único item visível viram link direto
+              // em vez de dropdown.
+              if (items.length === 1) {
                 const item = items[0];
                 const Icon = item.icon;
                 return (

@@ -32,7 +32,8 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import "./index.css";
 import type { JSX } from "react";
 import { Toaster } from "./components/ui/sonner"
-import { FULL_ACCESS_ROLES, OPERATIONAL_ACCESS_ROLES, SI_ACCESS_ROLES, RDO_ACCESS_ROLES, isOperator } from "./lib/permissions";
+import { FULL_ACCESS_ROLES, OPERATIONAL_ACCESS_ROLES, SI_ACCESS_ROLES, RDO_ACCESS_ROLES, CONSULTA_OPERACIONAL_ACCESS_ROLES, isOperator } from "./lib/permissions";
+import ConsultaOperacionalPage from "./pages/ConsultaOperacionalPage";
 import { SIPage } from "./pages/SIPage";
 import SIForm from "./pages/SIForm";
 import { SSForm } from "./pages/SSForm"
@@ -186,6 +187,11 @@ function AppContent() {
         {/* 🔒 RDO — acessível ao operador (Centro de Operações) */}
         <Route element={<RoleRoute allowedRoles={RDO_ACCESS_ROLES} />}>
           <Route path="/rdo" element={<RdoPage />} />
+        </Route>
+
+        {/* Central de Consulta Operacional - operador consulta; admin/mantenedor gerenciam */}
+        <Route element={<RoleRoute allowedRoles={CONSULTA_OPERACIONAL_ACCESS_ROLES} />}>
+          <Route path="/consulta-operacional" element={<ConsultaOperacionalPage />} />
         </Route>
 
         <Route element={<RoleRoute allowedRoles={OPERATIONAL_ACCESS_ROLES} />}>
