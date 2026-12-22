@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, Fragment, type ReactNode } from "react";
 import {
+  ArrowLeft,
   CalendarDays,
+  Check,
   CheckCircle2,
   Copy,
   Download,
@@ -8,11 +10,13 @@ import {
   FileText,
   History,
   ListChecks,
+  Pencil,
   Plus,
   RefreshCcw,
   Save,
   Settings2,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -150,15 +154,16 @@ const eventoInicial: RdoEvento = {
   ordem: 0,
 };
 
-const telasRdo = [
-  { key: "consulta", label: "RDOs", icon: FileText },
-  { key: "dados", label: "Dados gerais", icon: Save },
-  { key: "configuracao", label: "Configuracao", icon: Settings2 },
-  { key: "registros", label: "Registros", icon: ListChecks },
-  { key: "resumo", label: "Resumo", icon: Eye },
+const secoesRdo = [
+  { id: "rdo-identificacao", numero: 1, label: "Identificação", icon: FileText },
+  { id: "rdo-turno", numero: 2, label: "Turno e operador", icon: CalendarDays },
+  { id: "rdo-configuracao", numero: 3, label: "Configuração do Sistema", icon: Settings2 },
+  { id: "rdo-tabelas", numero: 4, label: "Tabelas do RDO", icon: ListChecks },
 ] as const;
 
-type TelaRdo = (typeof telasRdo)[number]["key"];
+const selectClass =
+  "h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60";
+const labelClass = "grid gap-1 text-xs font-medium text-slate-600";
 
 function normalizarHora(valor?: string | null) {
   return valor ? valor.slice(0, 5) : "";
@@ -183,6 +188,30 @@ function badgeVariant(status: string) {
   return "secondary";
 }
 
+function labelPeriodo(inicio?: string | null, fim?: string | null) {
+  const inicioNorm = normalizarHora(inicio);
+  const fimNorm = normalizarHora(fim);
+  const periodo = periodosConfiguracao.find(
+    (item) => item.inicio === inicioNorm && item.fim === fimNorm
+  );
+  return periodo?.label ?? `${inicioNorm || "--:--"} às ${fimNorm || "--:--"}`;
+}
+
+function rdoParaForm(data: Rdo): RdoForm {
+  return {
+    data_rdo: data.data_rdo,
+    titulo: data.titulo,
+    codigo_procedimento: data.codigo_procedimento,
+    revisao: data.revisao,
+    sistema: data.sistema,
+    emissor: data.emissor,
+    turno: data.turno ?? "",
+    operador: data.operador ?? "",
+    arquivo_pdf: data.arquivo_pdf ?? "",
+    status: data.status,
+  };
+}
+
 export default function RdoPage() {
   const { usuario } = useAuth();
   const podeAlterar = canAccessRdo(usuario?.role);
@@ -191,11 +220,14 @@ export default function RdoPage() {
   const [selecionado, setSelecionado] = useState<Rdo | null>(null);
   const [historico, setHistorico] = useState<RdoHistorico[]>([]);
   const [form, setForm] = useState<RdoForm>(rdoInicial);
+  const [formOriginal, setFormOriginal] = useState<RdoForm>(rdoInicial);
   const [configForm, setConfigForm] = useState<RdoConfiguracaoSistema>(configuracaoInicial);
   const [eventoForm, setEventoForm] = useState<RdoEvento>(eventoInicial);
+  const [configEdit, setConfigEdit] = useState<RdoConfiguracaoSistema | null>(null);
+  const [eventoEdit, setEventoEdit] = useState<RdoEvento | null>(null);
   const [filtros, setFiltros] = useState({ data: "", sistema: "all", status: "all", busca: "" });
   const [subestacoes, setSubestacoes] = useState<Subestacao[]>([]);
-  const [telaAtiva, setTelaAtiva] = useState<TelaRdo>("consulta");
+  const [modo, setModo] = useState<"lista" | "editor">("lista");
   const [loading, setLoading] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [modalHistorico, setModalHistorico] = useState(false);
@@ -213,6 +245,22 @@ export default function RdoPage() {
       tabelas: new Set(eventos.map((evento) => evento.categoria)).size,
     };
   }, [selecionado]);
+
+  const formSujo = useMemo(
+    () => JSON.stringify(form) !== JSON.stringify(formOriginal),
+    [form, formOriginal]
+  );
+
+  useEffect(() => {
+    void carregarRdos();
+  }, []);
+
+  useEffect(() => {
+    api
+      .get<Subestacao[]>("/subestacao/ativas")
+      .then(({ data }) => setSubestacoes(Array.isArray(data) ? data : []))
+      .catch(() => setSubestacoes([]));
+  }, []);
 
   async function carregarRdos() {
     setLoading(true);
@@ -232,25 +280,33 @@ export default function RdoPage() {
     }
   }
 
+  function irParaSecao(id: string) {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   async function carregarDetalhe(id: number) {
     try {
       const { data } = await api.get<Rdo>(`/rdo/${id}`);
       setSelecionado(data);
-      setTelaAtiva("dados");
-      setForm({
-        data_rdo: data.data_rdo,
-        titulo: data.titulo,
-        codigo_procedimento: data.codigo_procedimento,
-        revisao: data.revisao,
-        sistema: data.sistema,
-        emissor: data.emissor,
-        turno: data.turno ?? "",
-        operador: data.operador ?? "",
-        arquivo_pdf: data.arquivo_pdf ?? "",
-        status: data.status,
-      });
+      setModo("editor");
+      const base = rdoParaForm(data);
+      setForm(base);
+      setFormOriginal(base);
+      setConfigEdit(null);
+      setEventoEdit(null);
+      setConfigForm(configuracaoInicial);
+      setEventoForm(eventoInicial);
     } catch (err: any) {
       toast.error(err.response?.data?.detail ?? "Erro ao abrir RDO");
+    }
+  }
+
+  async function recarregarSelecionado(id: number) {
+    try {
+      const { data } = await api.get<Rdo>(`/rdo/${id}`);
+      setSelecionado(data);
+    } catch {
+      toast.error("Erro ao atualizar o RDO");
     }
   }
 
@@ -263,17 +319,6 @@ export default function RdoPage() {
       toast.error("Erro ao carregar historico");
     }
   }
-
-  useEffect(() => {
-    void carregarRdos();
-  }, []);
-
-  useEffect(() => {
-    api
-      .get<Subestacao[]>("/subestacao/ativas")
-      .then(({ data }) => setSubestacoes(Array.isArray(data) ? data : []))
-      .catch(() => setSubestacoes([]));
-  }, []);
 
   async function salvarRdo() {
     if (!podeAlterar) return;
@@ -292,6 +337,9 @@ export default function RdoPage() {
       if (selecionado) {
         const { data } = await api.put<Rdo>(`/rdo/${selecionado.id_rdo}`, payload);
         setSelecionado(data);
+        const base = rdoParaForm(data);
+        setForm(base);
+        setFormOriginal(base);
         toast.success("RDO atualizado");
       } else {
         const { data } = await api.post<Rdo>("/rdo/", {
@@ -300,8 +348,10 @@ export default function RdoPage() {
           eventos: [],
         });
         setSelecionado(data);
-        setTelaAtiva("configuracao");
-        toast.success("RDO criado");
+        const base = rdoParaForm(data);
+        setForm(base);
+        setFormOriginal(base);
+        toast.success("RDO criado. Continue preenchendo a configuração e os registros.");
       }
 
       await carregarRdos();
@@ -320,6 +370,7 @@ export default function RdoPage() {
       const { data } = await api.post<Rdo>(`/rdo/${selecionado.id_rdo}/validar`);
       setSelecionado(data);
       setForm((prev) => ({ ...prev, status: data.status }));
+      setFormOriginal((prev) => ({ ...prev, status: data.status }));
       await carregarRdos();
       toast.success("RDO validado");
     } catch {
@@ -366,9 +417,12 @@ export default function RdoPage() {
       setSelecionado(null);
       setHistorico([]);
       setForm(rdoInicial);
+      setFormOriginal(rdoInicial);
       setConfigForm(configuracaoInicial);
       setEventoForm(eventoInicial);
-      setTelaAtiva("consulta");
+      setConfigEdit(null);
+      setEventoEdit(null);
+      setModo("lista");
       await carregarRdos();
     } catch (err: any) {
       toast.error(err.response?.data?.detail ?? "Erro ao apagar RDO");
@@ -395,19 +449,13 @@ export default function RdoPage() {
         data_rdo: novaData,
       });
       setSelecionado(data);
-      setForm({
-        data_rdo: data.data_rdo,
-        titulo: data.titulo,
-        codigo_procedimento: data.codigo_procedimento,
-        revisao: data.revisao,
-        sistema: data.sistema,
-        emissor: data.emissor,
-        turno: data.turno ?? "",
-        operador: data.operador ?? "",
-        arquivo_pdf: data.arquivo_pdf ?? "",
-        status: data.status,
-      });
-      setTelaAtiva("dados");
+      const base = rdoParaForm(data);
+      setForm(base);
+      setFormOriginal(base);
+      setConfigEdit(null);
+      setEventoEdit(null);
+      setConfigForm(configuracaoInicial);
+      setEventoForm(eventoInicial);
       await carregarRdos();
       toast.success("RDO duplicado com sucesso");
     } catch (err: any) {
@@ -428,11 +476,45 @@ export default function RdoPage() {
         subestacao: configForm.subestacao?.trim() || null,
         ordem: Number(configForm.ordem ?? 0),
       });
-      setConfigForm(configuracaoInicial);
-      await carregarDetalhe(selecionado.id_rdo);
+      setConfigForm((prev) => ({
+        ...configuracaoInicial,
+        periodo_inicio: prev.periodo_inicio,
+        periodo_fim: prev.periodo_fim,
+      }));
+      await recarregarSelecionado(selecionado.id_rdo);
       toast.success("Configuracao adicionada");
     } catch {
       toast.error("Erro ao adicionar configuracao");
+    }
+  }
+
+  function iniciarEdicaoConfig(item: RdoConfiguracaoSistema) {
+    if (!podeAlterar) return;
+    setConfigEdit({ ...item });
+  }
+
+  async function salvarEdicaoConfig() {
+    if (!podeAlterar) return;
+    if (!selecionado || !configEdit?.id_configuracao) return;
+    if (!configEdit.equipamento.trim() || !configEdit.estado.trim()) {
+      toast.error("Selecione equipamento e estado");
+      return;
+    }
+
+    try {
+      await api.put(`/rdo/configuracoes/${configEdit.id_configuracao}`, {
+        periodo_inicio: configEdit.periodo_inicio,
+        periodo_fim: configEdit.periodo_fim,
+        subestacao: configEdit.subestacao?.trim() || null,
+        equipamento: configEdit.equipamento,
+        estado: configEdit.estado,
+        ordem: Number(configEdit.ordem ?? 0),
+      });
+      setConfigEdit(null);
+      await recarregarSelecionado(selecionado.id_rdo);
+      toast.success("Configuracao atualizada");
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail ?? "Erro ao atualizar configuracao");
     }
   }
 
@@ -442,7 +524,8 @@ export default function RdoPage() {
 
     try {
       await api.delete(`/rdo/configuracoes/${id}`);
-      await carregarDetalhe(selecionado.id_rdo);
+      if (configEdit?.id_configuracao === id) setConfigEdit(null);
+      await recarregarSelecionado(selecionado.id_rdo);
       toast.success("Configuracao removida");
     } catch {
       toast.error("Erro ao remover configuracao");
@@ -466,11 +549,48 @@ export default function RdoPage() {
         titulo: eventoForm.titulo?.trim() || null,
         ordem: Number(eventoForm.ordem ?? 0),
       });
-      setEventoForm(eventoInicial);
-      await carregarDetalhe(selecionado.id_rdo);
+      setEventoForm((prev) => ({
+        ...eventoInicial,
+        categoria: prev.categoria,
+        sistema: prev.sistema || eventoInicial.sistema,
+      }));
+      await recarregarSelecionado(selecionado.id_rdo);
       toast.success("Evento adicionado");
     } catch {
       toast.error("Erro ao adicionar evento");
+    }
+  }
+
+  function iniciarEdicaoEvento(item: RdoEvento) {
+    if (!podeAlterar) return;
+    setEventoEdit({ ...item });
+  }
+
+  async function salvarEdicaoEvento() {
+    if (!podeAlterar) return;
+    if (!selecionado || !eventoEdit?.id_evento) return;
+    if (!eventoEdit.descricao.trim()) {
+      toast.error("Informe a descricao do evento");
+      return;
+    }
+
+    try {
+      await api.put(`/rdo/eventos/${eventoEdit.id_evento}`, {
+        categoria: eventoEdit.categoria,
+        sistema: eventoEdit.sistema?.trim() || null,
+        subestacao: eventoEdit.subestacao?.trim() || null,
+        hora_inicio: eventoEdit.hora_inicio || null,
+        hora_fim: eventoEdit.hora_fim || null,
+        titulo: eventoEdit.titulo?.trim() || null,
+        descricao: eventoEdit.descricao.trim(),
+        status_evento: eventoEdit.status_evento,
+        ordem: Number(eventoEdit.ordem ?? 0),
+      });
+      setEventoEdit(null);
+      await recarregarSelecionado(selecionado.id_rdo);
+      toast.success("Registro atualizado");
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail ?? "Erro ao atualizar registro");
     }
   }
 
@@ -480,7 +600,8 @@ export default function RdoPage() {
 
     try {
       await api.delete(`/rdo/eventos/${id}`);
-      await carregarDetalhe(selecionado.id_rdo);
+      if (eventoEdit?.id_evento === id) setEventoEdit(null);
+      await recarregarSelecionado(selecionado.id_rdo);
       toast.success("Evento removido");
     } catch {
       toast.error("Erro ao remover evento");
@@ -491,62 +612,34 @@ export default function RdoPage() {
     if (!podeAlterar) return;
     setSelecionado(null);
     setHistorico([]);
-    setTelaAtiva("dados");
     setForm(rdoInicial);
+    setFormOriginal(rdoInicial);
     setConfigForm(configuracaoInicial);
     setEventoForm(eventoInicial);
+    setConfigEdit(null);
+    setEventoEdit(null);
+    setModo("editor");
   }
 
-  return (
-    <Container>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="m-0 text-2xl font-semibold text-slate-900">RDO</h2>
-            {selecionado && (
-              <Badge variant={badgeVariant(form.status)}>{form.status}</Badge>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-slate-500">
-            {selecionado
-              ? `${formatarData(form.data_rdo)} - ${form.sistema}`
-              : "Selecione um RDO existente ou inicie um novo relatório diário."}
-            {selecionado?.editado_por_nome && (
-              <span className="ml-2 text-xs text-slate-400">
-                Editado por {selecionado.editado_por_nome}
-                {selecionado.atualizado_em ? ` em ${formatarDataHora(selecionado.atualizado_em)}` : ""}
-              </span>
-            )}
-          </p>
-        </div>
+  function voltarLista() {
+    if (formSujo) {
+      const confirmar = window.confirm("Há alterações não salvas no RDO. Deseja sair sem salvar?");
+      if (!confirmar) return;
+    }
+    setModo("lista");
+    void carregarRdos();
+  }
 
-        <div className="flex flex-wrap gap-2">
-          {selecionado && (
-            <>
-              <Button type="button" variant="outline" onClick={exportarPdf}>
-                <Download size={16} />
-                Exportar PDF
-              </Button>
-              {podeAlterar && (
-                <Button type="button" variant="outline" onClick={duplicarRdo}>
-                  <Copy size={16} />
-                  Duplicar
-                </Button>
-              )}
-              <OnlyAdmin>
-                <Button type="button" variant="destructive" onClick={excluirRdo}>
-                  <Trash2 size={16} />
-                  Apagar
-                </Button>
-              </OnlyAdmin>
-              {podeAlterar && (
-                <Button type="button" variant="outline" onClick={validarRdo} disabled={form.status === "VALIDADO"}>
-                  <CheckCircle2 size={16} />
-                  Validar
-                </Button>
-              )}
-            </>
-          )}
+  if (modo === "lista") {
+    return (
+      <Container>
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="m-0 text-2xl font-semibold text-slate-900">RDO</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Relatórios Diários da Operação — abra um relatório para editar ou crie um novo.
+            </p>
+          </div>
           {podeAlterar && (
             <Button type="button" onClick={novoRdo}>
               <Plus size={16} />
@@ -554,69 +647,8 @@ export default function RdoPage() {
             </Button>
           )}
         </div>
-      </div>
 
-      {selecionado && (
-        <div className="mb-4 grid gap-3 md:grid-cols-3">
-          <div className="rounded-lg border bg-white p-4">
-            <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
-              <Settings2 size={16} />
-              Configurações
-            </div>
-            <div className="mt-2 text-2xl font-semibold text-slate-900">
-              {totaisSelecionado.configuracoes}
-            </div>
-          </div>
-          <div className="rounded-lg border bg-white p-4">
-            <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
-              <FileText size={16} />
-              Registros
-            </div>
-            <div className="mt-2 text-2xl font-semibold text-slate-900">
-              {totaisSelecionado.eventos}
-            </div>
-          </div>
-          <div className="rounded-lg border bg-white p-4">
-            <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
-              <CalendarDays size={16} />
-              Tabelas com dados
-            </div>
-            <div className="mt-2 text-2xl font-semibold text-slate-900">
-              {totaisSelecionado.tabelas}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="mb-5 overflow-x-auto rounded-lg border bg-white p-2">
-        <div className="flex min-w-max gap-2">
-          {telasRdo.map((tela) => {
-            const Icon = tela.icon;
-            const bloqueada = !selecionado && !["consulta", "dados"].includes(tela.key);
-            const ativa = telaAtiva === tela.key;
-
-            return (
-              <button
-                key={tela.key}
-                type="button"
-                disabled={bloqueada}
-                onClick={() => setTelaAtiva(tela.key)}
-                className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition ${
-                  ativa
-                    ? "bg-blue-600 text-white shadow-sm"
-                    : "text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-                }`}
-              >
-                <Icon size={16} />
-                {tela.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        <div className={telaAtiva === "consulta" ? "space-y-4" : "hidden"}>
+        <div className="space-y-4">
           <Card className="rounded-lg">
             <CardHeader className="pb-2">
               <CardTitle>Consulta</CardTitle>
@@ -637,7 +669,7 @@ export default function RdoPage() {
                   <select
                     value={filtros.status}
                     onChange={(event) => setFiltros((prev) => ({ ...prev, status: event.target.value }))}
-                    className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
+                    className={selectClass}
                   >
                     <option value="all">Todos</option>
                     <option value="RASCUNHO">Em elaboração</option>
@@ -651,7 +683,7 @@ export default function RdoPage() {
                   <select
                     value={filtros.sistema}
                     onChange={(event) => setFiltros((prev) => ({ ...prev, sistema: event.target.value }))}
-                    className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
+                    className={selectClass}
                   >
                     <option value="all">Todos</option>
                     {sistemas.map((sistema) => (
@@ -671,7 +703,11 @@ export default function RdoPage() {
                 </label>
               </div>
               <div className="mt-4 flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setFiltros({ data: "", sistema: "all", status: "all", busca: "" })}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setFiltros({ data: "", sistema: "all", status: "all", busca: "" })}
+                >
                   Limpar
                 </Button>
                 <Button type="button" variant="outline" onClick={carregarRdos} disabled={loading}>
@@ -685,7 +721,9 @@ export default function RdoPage() {
           <Card className="rounded-lg">
             <CardHeader className="pb-2">
               <CardTitle>Relatórios</CardTitle>
-              <CardDescription>{rdos.length} registro{rdos.length === 1 ? "" : "s"}</CardDescription>
+              <CardDescription>
+                {rdos.length} registro{rdos.length === 1 ? "" : "s"}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="rounded-md border">
@@ -738,138 +776,330 @@ export default function RdoPage() {
             </CardContent>
           </Card>
         </div>
+      </Container>
+    );
+  }
 
-        <div className={telaAtiva === "dados" ? "space-y-4" : "hidden"}>
-          <Card className="rounded-lg">
-            <CardHeader className="pb-2">
-              <CardTitle>{selecionado ? `RDO #${selecionado.id_rdo}` : "Novo RDO"}</CardTitle>
-              <CardDescription>Identificação e controle do relatório.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className="grid gap-1 text-sm font-medium text-slate-700">
-                  Data
-                  <Input disabled={!podeAlterar} type="date" value={form.data_rdo} onChange={(event) => setForm((prev) => ({ ...prev, data_rdo: event.target.value }))} />
-                </label>
-                <label className="grid gap-1 text-sm font-medium text-slate-700">
-                  Sistema
-                  <Input disabled={!podeAlterar} value={form.sistema} onChange={(event) => setForm((prev) => ({ ...prev, sistema: event.target.value }))} />
-                </label>
-                <label className="grid gap-1 text-sm font-medium text-slate-700 md:col-span-2">
-                  Titulo
-                  <Input disabled={!podeAlterar} value={form.titulo} onChange={(event) => setForm((prev) => ({ ...prev, titulo: event.target.value }))} />
-                </label>
-                <label className="grid gap-1 text-sm font-medium text-slate-700">
-                  Procedimento
-                  <Input disabled={!podeAlterar} value={form.codigo_procedimento} onChange={(event) => setForm((prev) => ({ ...prev, codigo_procedimento: event.target.value }))} />
-                </label>
-                <label className="grid gap-1 text-sm font-medium text-slate-700">
-                  Revisao
-                  <Input disabled={!podeAlterar} value={form.revisao} onChange={(event) => setForm((prev) => ({ ...prev, revisao: event.target.value }))} />
-                </label>
-                <label className="grid gap-1 text-sm font-medium text-slate-700">
-                  Emissor
-                  <Input disabled={!podeAlterar} value={form.emissor} onChange={(event) => setForm((prev) => ({ ...prev, emissor: event.target.value }))} />
-                </label>
-                <label className="grid gap-1 text-sm font-medium text-slate-700">
-                  Turno
-                  <select
+  return (
+    <Container>
+      <div className="sticky top-[72px] z-20 mb-4 rounded-xl border border-slate-200 bg-white/95 shadow-sm backdrop-blur md:top-2">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+          <Button type="button" size="sm" variant="outline" onClick={voltarLista}>
+            <ArrowLeft size={16} />
+            RDOs
+          </Button>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="m-0 text-lg font-semibold text-slate-900">
+                {selecionado ? `RDO #${selecionado.id_rdo}` : "Novo RDO"}
+              </h2>
+              <Badge variant={badgeVariant(form.status)}>{form.status}</Badge>
+              {formSujo && (
+                <Badge variant="secondary" className="border border-amber-200 bg-amber-50 text-amber-700">
+                  Alterações não salvas
+                </Badge>
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-xs text-slate-500">
+              {formatarData(form.data_rdo)} · {form.sistema || "Sem sistema"}
+              {form.turno ? ` · ${form.turno}` : ""}
+              {selecionado?.editado_por_nome && (
+                <span className="ml-2 text-slate-400">
+                  Editado por {selecionado.editado_por_nome}
+                  {selecionado.atualizado_em ? ` em ${formatarDataHora(selecionado.atualizado_em)}` : ""}
+                </span>
+              )}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {selecionado && (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => carregarHistorico(selecionado.id_rdo)}
+                >
+                  <History size={16} />
+                  Histórico
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={exportarPdf}>
+                  <Download size={16} />
+                  Exportar PDF
+                </Button>
+                {podeAlterar && (
+                  <Button type="button" size="sm" variant="outline" onClick={duplicarRdo}>
+                    <Copy size={16} />
+                    Duplicar
+                  </Button>
+                )}
+                {podeAlterar && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={validarRdo}
+                    disabled={form.status === "VALIDADO"}
+                  >
+                    <CheckCircle2 size={16} />
+                    Validar
+                  </Button>
+                )}
+                <OnlyAdmin>
+                  <Button type="button" size="sm" variant="destructive" onClick={excluirRdo}>
+                    <Trash2 size={16} />
+                    Apagar
+                  </Button>
+                </OnlyAdmin>
+              </>
+            )}
+            {podeAlterar && (
+              <Button type="button" size="sm" onClick={salvarRdo} disabled={salvando}>
+                <Save size={16} />
+                {salvando ? "Salvando..." : "Salvar"}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 overflow-x-auto border-t border-slate-100 px-4 py-2">
+          {secoesRdo.map((secao) => {
+            const Icon = secao.icon;
+            const bloqueada = !selecionado && secao.numero > 2;
+            return (
+              <button
+                key={secao.id}
+                type="button"
+                disabled={bloqueada}
+                onClick={() => irParaSecao(secao.id)}
+                className="flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Icon size={13} />
+                <span className="text-slate-400">{secao.numero}</span>
+                {secao.label}
+                {secao.numero === 3 && selecionado && (
+                  <span className="rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-500">
+                    {totaisSelecionado.configuracoes}
+                  </span>
+                )}
+                {secao.numero === 4 && selecionado && (
+                  <span className="rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-500">
+                    {totaisSelecionado.eventos}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <SecaoRdo
+          numero={1}
+          id="rdo-identificacao"
+          titulo="Identificação"
+          descricao="Dados do relatório diário da operação. Edite diretamente nos campos."
+        >
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <label className={labelClass}>
+              Data
+              <Input
+                disabled={!podeAlterar}
+                type="date"
+                value={form.data_rdo}
+                onChange={(event) => setForm((prev) => ({ ...prev, data_rdo: event.target.value }))}
+              />
+            </label>
+            <label className={labelClass}>
+              Sistema
+              <Input
+                disabled={!podeAlterar}
+                value={form.sistema}
+                onChange={(event) => setForm((prev) => ({ ...prev, sistema: event.target.value }))}
+              />
+            </label>
+            <label className={labelClass}>
+              Procedimento
+              <Input
+                disabled={!podeAlterar}
+                value={form.codigo_procedimento}
+                onChange={(event) => setForm((prev) => ({ ...prev, codigo_procedimento: event.target.value }))}
+              />
+            </label>
+            <label className={labelClass}>
+              Revisão
+              <Input
+                disabled={!podeAlterar}
+                value={form.revisao}
+                onChange={(event) => setForm((prev) => ({ ...prev, revisao: event.target.value }))}
+              />
+            </label>
+            <label className={`${labelClass} md:col-span-2`}>
+              Título
+              <Input
+                disabled={!podeAlterar}
+                value={form.titulo}
+                onChange={(event) => setForm((prev) => ({ ...prev, titulo: event.target.value }))}
+              />
+            </label>
+            <label className={labelClass}>
+              Emissor
+              <Input
+                disabled={!podeAlterar}
+                value={form.emissor}
+                onChange={(event) => setForm((prev) => ({ ...prev, emissor: event.target.value }))}
+              />
+            </label>
+            <label className={labelClass}>
+              Status
+              <select
+                disabled={!podeAlterar}
+                value={form.status}
+                onChange={(event) => setForm((prev) => ({ ...prev, status: event.target.value }))}
+                className={selectClass}
+              >
+                <option value="RASCUNHO">Em elaboração</option>
+                <option value="IMPORTADO">Importado</option>
+                <option value="VALIDADO">Validado</option>
+                <option value="CANCELADO">Cancelado</option>
+              </select>
+            </label>
+            <label className={`${labelClass} md:col-span-2 xl:col-span-4`}>
+              Arquivo PDF
+              <Input
+                disabled={!podeAlterar}
+                value={form.arquivo_pdf}
+                onChange={(event) => setForm((prev) => ({ ...prev, arquivo_pdf: event.target.value }))}
+                placeholder="Nome ou caminho do PDF importado"
+              />
+            </label>
+          </div>
+        </SecaoRdo>
+
+        <SecaoRdo
+          numero={2}
+          id="rdo-turno"
+          titulo="Turno e operador"
+          descricao="Selecione o turno (o operador padrão é preenchido automaticamente e pode ser alterado)."
+        >
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+            <div className="grid content-start gap-3">
+              <label className={labelClass}>
+                Turno
+                <select
+                  disabled={!podeAlterar}
+                  value={form.turno}
+                  onChange={(event) => {
+                    const turno = event.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      turno,
+                      operador: operadorPorTurno[turno] ?? prev.operador,
+                    }));
+                  }}
+                  className={selectClass}
+                >
+                  <option value="">Selecione o turno</option>
+                  {turnosOperador.map((turno) => (
+                    <option key={turno} value={turno}>
+                      {turno}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={labelClass}>
+                Operador
+                <select
+                  disabled={!podeAlterar}
+                  value={form.operador}
+                  onChange={(event) => setForm((prev) => ({ ...prev, operador: event.target.value }))}
+                  className={selectClass}
+                >
+                  <option value="">Selecione o operador</option>
+                  {operadores.map((operador) => (
+                    <option key={operador} value={operador}>
+                      {operador}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="text-xs text-slate-500">
+                A data do RDO aparece apenas no turno selecionado, igual à tabela do PDF.
+              </p>
+            </div>
+
+            <div className="overflow-hidden rounded-lg border">
+              <div className="grid grid-cols-[1.3fr_1fr_0.8fr] bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <div className="px-3 py-2">Turno</div>
+                <div className="px-3 py-2">Operador</div>
+                <div className="px-3 py-2">Data</div>
+              </div>
+              {turnosOperador.map((turno) => {
+                const sel = form.turno === turno;
+                const operadorLinha = sel && form.operador ? form.operador : operadorPorTurno[turno];
+                return (
+                  <button
+                    key={turno}
+                    type="button"
                     disabled={!podeAlterar}
-                    value={form.turno}
-                    onChange={(event) => {
-                      const turno = event.target.value;
+                    onClick={() =>
                       setForm((prev) => ({
                         ...prev,
                         turno,
                         operador: operadorPorTurno[turno] ?? prev.operador,
-                      }));
-                    }}
-                    className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
+                      }))
+                    }
+                    className={`grid w-full grid-cols-[1.3fr_1fr_0.8fr] border-t text-left text-sm transition disabled:cursor-default ${
+                      sel ? "bg-blue-50/60" : "bg-white hover:bg-slate-50"
+                    }`}
                   >
-                    <option value="">Selecione o turno</option>
-                    {turnosOperador.map((turno) => (
-                      <option key={turno} value={turno}>
-                        {turno}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="grid gap-1 text-sm font-medium text-slate-700">
-                  Operador
-                  <select
-                    disabled={!podeAlterar}
-                    value={form.operador}
-                    onChange={(event) => setForm((prev) => ({ ...prev, operador: event.target.value }))}
-                    className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-                  >
-                    <option value="">Selecione o operador</option>
-                    {operadores.map((operador) => (
-                      <option key={operador} value={operador}>
-                        {operador}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="grid gap-1 text-sm font-medium text-slate-700">
-                  Status
-                  <select
-                    value={form.status}
-                    disabled={!podeAlterar}
-                    onChange={(event) => setForm((prev) => ({ ...prev, status: event.target.value }))}
-                    className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-                  >
-                    <option value="RASCUNHO">Em elaboração</option>
-                    <option value="IMPORTADO">Importado</option>
-                    <option value="VALIDADO">Validado</option>
-                    <option value="CANCELADO">Cancelado</option>
-                  </select>
-                </label>
-                <label className="grid gap-1 text-sm font-medium text-slate-700 md:col-span-2">
-                  Arquivo PDF
-                  <Input disabled={!podeAlterar} value={form.arquivo_pdf} onChange={(event) => setForm((prev) => ({ ...prev, arquivo_pdf: event.target.value }))} placeholder="Nome ou caminho do PDF importado" />
-                </label>
-              </div>
-
-              <div className="mt-4 flex flex-wrap justify-end gap-2">
-                {selecionado && (
-                  <Button type="button" variant="outline" onClick={() => carregarHistorico(selecionado.id_rdo)}>
-                    <History size={16} />
-                    Historico
-                  </Button>
-                )}
-                {podeAlterar && (
-                  <Button type="button" onClick={salvarRdo} disabled={salvando}>
-                    <Save size={16} />
-                    {salvando ? "Salvando..." : "Salvar"}
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          {!selecionado && (
-            <div className="rounded-lg border border-dashed bg-slate-50 p-6 text-center text-sm text-slate-500">
-              Salve os dados gerais para liberar as telas de configuracao,
-              registros e resumo do RDO.
+                    <div className={`px-3 py-2 ${sel ? "font-medium text-blue-800" : "text-slate-700"}`}>
+                      {turno}
+                    </div>
+                    <div className="px-3 py-2 text-slate-600">{operadorLinha}</div>
+                    <div className="px-3 py-2 text-slate-600">{sel ? formatarData(form.data_rdo) : ""}</div>
+                  </button>
+                );
+              })}
             </div>
-          )}
-        </div>
+          </div>
+        </SecaoRdo>
 
-        {selecionado && telaAtiva === "configuracao" && (
-              <Card className="rounded-lg">
-                <CardHeader className="pb-2">
-                  <CardTitle>Configuracao do sistema</CardTitle>
-                  <CardDescription>Estados operacionais por periodo.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
+        <SecaoRdo
+          numero={3}
+          id="rdo-configuracao"
+          titulo="Configuração do Sistema"
+          descricao="Equipamentos e estados operacionais por período. Cada período é a avaliação do operador ao assumir o turno."
+        >
+          {selecionado ? (
+            <div className="space-y-4">
+              <TabelaConfiguracoes
+                configuracoes={selecionado.configuracoes ?? []}
+                canEdit={podeAlterar}
+                editando={configEdit}
+                onEditar={iniciarEdicaoConfig}
+                onAlterarEdicao={setConfigEdit}
+                onSalvarEdicao={salvarEdicaoConfig}
+                onCancelarEdicao={() => setConfigEdit(null)}
+                onRemove={removerConfiguracao}
+              />
+
+              {podeAlterar && (
+                <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-3">
+                  <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Adicionar configuração
+                  </div>
                   <div className="grid gap-3 md:grid-cols-6">
-                    <label className="grid gap-1 text-xs font-medium text-slate-600 md:col-span-2">
+                    <label className={`${labelClass} md:col-span-2`}>
                       Período
                       <select
-                        disabled={!podeAlterar}
                         value={`${configForm.periodo_inicio}-${configForm.periodo_fim}`}
                         onChange={(event) => {
-                          const periodo = periodosConfiguracao.find((item) => `${item.inicio}-${item.fim}` === event.target.value);
+                          const periodo = periodosConfiguracao.find(
+                            (item) => `${item.inicio}-${item.fim}` === event.target.value
+                          );
                           if (!periodo) return;
                           setConfigForm((prev) => ({
                             ...prev,
@@ -877,7 +1107,7 @@ export default function RdoPage() {
                             periodo_fim: periodo.fim,
                           }));
                         }}
-                        className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
+                        className={selectClass}
                       >
                         {periodosConfiguracao.map((periodo) => (
                           <option key={periodo.label} value={`${periodo.inicio}-${periodo.fim}`}>
@@ -886,13 +1116,14 @@ export default function RdoPage() {
                         ))}
                       </select>
                     </label>
-                    <label className="grid gap-1 text-xs font-medium text-slate-600 md:col-span-2">
+                    <label className={`${labelClass} md:col-span-2`}>
                       Equipamento
                       <select
-                        disabled={!podeAlterar}
                         value={configForm.equipamento}
                         onChange={(event) => {
-                          const equipamento = equipamentosConfiguracao.find((item) => item.equipamento === event.target.value);
+                          const equipamento = equipamentosConfiguracao.find(
+                            (item) => item.equipamento === event.target.value
+                          );
                           setConfigForm((prev) => ({
                             ...prev,
                             equipamento: event.target.value,
@@ -900,7 +1131,7 @@ export default function RdoPage() {
                             ordem: equipamento?.ordem ?? prev.ordem,
                           }));
                         }}
-                        className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
+                        className={selectClass}
                       >
                         <option value="">Selecione</option>
                         {equipamentosConfiguracao.map((item) => (
@@ -910,13 +1141,12 @@ export default function RdoPage() {
                         ))}
                       </select>
                     </label>
-                    <label className="grid gap-1 text-xs font-medium text-slate-600">
+                    <label className={labelClass}>
                       Estado
                       <select
-                        disabled={!podeAlterar}
                         value={configForm.estado}
                         onChange={(event) => setConfigForm((prev) => ({ ...prev, estado: event.target.value }))}
-                        className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
+                        className={selectClass}
                       >
                         {estadosConfiguracao.map((estado) => (
                           <option key={estado} value={estado}>
@@ -925,161 +1155,116 @@ export default function RdoPage() {
                         ))}
                       </select>
                     </label>
-                    <label className="grid gap-1 text-xs font-medium text-slate-600">
+                    <label className={labelClass}>
                       Ordem
                       <Input
-                        disabled={!podeAlterar}
                         type="number"
                         value={configForm.ordem ?? 0}
-                        onChange={(event) => setConfigForm((prev) => ({ ...prev, ordem: Number(event.target.value) }))}
+                        onChange={(event) =>
+                          setConfigForm((prev) => ({ ...prev, ordem: Number(event.target.value) }))
+                        }
                       />
                     </label>
                   </div>
-                  {podeAlterar && (
-                    <div className="flex justify-end">
-                      <Button type="button" variant="outline" onClick={adicionarConfiguracao}>
-                        <Plus size={16} />
-                        Adicionar
-                      </Button>
-                    </div>
-                  )}
-                  <TabelaConfiguracoes configuracoes={selecionado.configuracoes ?? []} onRemove={removerConfiguracao} canRemove={podeAlterar} />
-                </CardContent>
-              </Card>
-        )}
-
-        {selecionado && telaAtiva === "registros" && (
-              <Card className="rounded-lg">
-                <CardHeader className="pb-2">
-                  <CardTitle>Tabelas do RDO</CardTitle>
-                  <CardDescription>Registros por tabela operacional do relatorio.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex gap-2 overflow-x-auto pb-1">
-                    {tabelasRdo.map((tabela) => {
-                      const total = selecionado.eventos?.filter((evento) => evento.categoria === tabela).length ?? 0;
-                      const active = eventoForm.categoria === tabela;
-                      return (
-                        <button
-                          key={tabela}
-                          type="button"
-                          onClick={() => setEventoForm((prev) => ({ ...prev, categoria: tabela }))}
-                          className={`shrink-0 rounded-md border px-3 py-2 text-left text-xs font-medium ${
-                            active
-                              ? "border-blue-600 bg-blue-50 text-blue-700"
-                              : "border-slate-200 bg-white text-slate-700"
-                          }`}
-                        >
-                          <span className="block max-w-[210px] truncate">{tabela}</span>
-                          <span className="text-[11px] text-slate-500">{total} registro{total === 1 ? "" : "s"}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="grid gap-3 md:grid-cols-4">
-                    <select
-                      disabled={!podeAlterar}
-                      value={eventoForm.categoria}
-                      onChange={(event) => setEventoForm((prev) => ({ ...prev, categoria: event.target.value }))}
-                      className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm md:col-span-2"
-                    >
-                      {tabelasRdo.map((tabela) => (
-                        <option key={tabela} value={tabela}>
-                          {tabela}
-                        </option>
-                      ))}
-                    </select>
-                    <Input disabled={!podeAlterar} value={eventoForm.sistema ?? ""} onChange={(event) => setEventoForm((prev) => ({ ...prev, sistema: event.target.value }))} placeholder="Sistema" />
-                    <select
-                      disabled={!podeAlterar}
-                      value={eventoForm.subestacao ?? ""}
-                      onChange={(event) => setEventoForm((prev) => ({ ...prev, subestacao: event.target.value }))}
-                      className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-                      title="Instalação"
-                    >
-                      <option value="">Instalação</option>
-                      {eventoForm.subestacao && !subestacoes.some((item) => item.nome === eventoForm.subestacao) && (
-                        <option value={eventoForm.subestacao}>{eventoForm.subestacao}</option>
-                      )}
-                      {subestacoes.map((subestacao) => (
-                        <option key={subestacao.id_subestacao ?? subestacao.nome} value={subestacao.nome}>
-                          {subestacao.nome}
-                        </option>
-                      ))}
-                    </select>
-                    <Input disabled={!podeAlterar} value={eventoForm.status_evento ?? ""} onChange={(event) => setEventoForm((prev) => ({ ...prev, status_evento: event.target.value }))} placeholder="Status" />
-                    <Input disabled={!podeAlterar} type="time" value={eventoForm.hora_inicio ?? ""} onChange={(event) => setEventoForm((prev) => ({ ...prev, hora_inicio: event.target.value }))} />
-                    <Input disabled={!podeAlterar} type="time" value={eventoForm.hora_fim ?? ""} onChange={(event) => setEventoForm((prev) => ({ ...prev, hora_fim: event.target.value }))} />
-                    <Input disabled={!podeAlterar} className="md:col-span-2" value={eventoForm.titulo ?? ""} onChange={(event) => setEventoForm((prev) => ({ ...prev, titulo: event.target.value }))} placeholder="Titulo" />
-                    <Textarea disabled={!podeAlterar} className="md:col-span-4" value={eventoForm.descricao} onChange={(event) => setEventoForm((prev) => ({ ...prev, descricao: event.target.value }))} placeholder="Descricao do evento" />
-                  </div>
-                  {podeAlterar && (
-                    <div className="flex justify-end">
-                      <Button type="button" variant="outline" onClick={adicionarEvento}>
-                        <Plus size={16} />
-                        Adicionar registro
-                      </Button>
-                    </div>
-                  )}
-                  <TabelaEventos eventos={selecionado.eventos ?? []} onRemove={removerEvento} canRemove={podeAlterar} />
-                </CardContent>
-              </Card>
-        )}
-
-        {selecionado && telaAtiva === "resumo" && (
-          <div className="space-y-4">
-            <Card className="rounded-lg">
-              <CardHeader className="pb-2">
-                <CardTitle>Resumo do RDO</CardTitle>
-                <CardDescription>
-                  Conferencia final antes de validar ou exportar o PDF.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                  <div className="rounded-md border bg-slate-50 p-4">
-                    <div className="text-xs font-medium uppercase text-slate-500">Data</div>
-                    <div className="mt-1 text-sm font-semibold text-slate-900">{formatarData(form.data_rdo)}</div>
-                  </div>
-                  <div className="rounded-md border bg-slate-50 p-4">
-                    <div className="text-xs font-medium uppercase text-slate-500">Sistema</div>
-                    <div className="mt-1 text-sm font-semibold text-slate-900">{form.sistema || "-"}</div>
-                  </div>
-                  <div className="rounded-md border bg-slate-50 p-4">
-                    <div className="text-xs font-medium uppercase text-slate-500">Emissor</div>
-                    <div className="mt-1 text-sm font-semibold text-slate-900">{form.emissor || "-"}</div>
-                  </div>
-                  <div className="rounded-md border bg-slate-50 p-4">
-                    <div className="text-xs font-medium uppercase text-slate-500">Status</div>
-                    <div className="mt-1">
-                      <Badge variant={badgeVariant(form.status)}>{form.status}</Badge>
-                    </div>
+                  <div className="mt-3 flex justify-end">
+                    <Button type="button" size="sm" variant="outline" onClick={adicionarConfiguracao}>
+                      <Plus size={15} />
+                      Adicionar
+                    </Button>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
+              )}
+            </div>
+          ) : (
+            <AvisoSalvarPrimeiro />
+          )}
+        </SecaoRdo>
 
-            <Card className="rounded-lg">
-              <CardHeader className="pb-2">
-                <CardTitle>Configuracao do sistema</CardTitle>
-                <CardDescription>{totaisSelecionado.configuracoes} registro{totaisSelecionado.configuracoes === 1 ? "" : "s"}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <TabelaConfiguracoes configuracoes={selecionado.configuracoes ?? []} onRemove={removerConfiguracao} canRemove={podeAlterar} />
-              </CardContent>
-            </Card>
+        <SecaoRdo
+          numero={4}
+          id="rdo-tabelas"
+          titulo="Tabelas do RDO"
+          descricao="Registros operacionais organizados por tabela do relatório."
+        >
+          {selecionado ? (
+            <div className="space-y-4">
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {tabelasRdo.map((tabela) => {
+                  const total =
+                    selecionado.eventos?.filter((evento) => evento.categoria === tabela).length ?? 0;
+                  const active = eventoForm.categoria === tabela;
+                  return (
+                    <button
+                      key={tabela}
+                      type="button"
+                      onClick={() => setEventoForm((prev) => ({ ...prev, categoria: tabela }))}
+                      className={`shrink-0 rounded-md border px-3 py-2 text-left text-xs font-medium transition ${
+                        active
+                          ? "border-blue-600 bg-blue-50 text-blue-700"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-blue-200 hover:bg-slate-50"
+                      }`}
+                    >
+                      <span className="block max-w-[210px] truncate">{tabela}</span>
+                      <span className="text-[11px] text-slate-500">
+                        {total} registro{total === 1 ? "" : "s"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
-            <Card className="rounded-lg">
-              <CardHeader className="pb-2">
-                <CardTitle>Tabelas do RDO</CardTitle>
-                <CardDescription>{totaisSelecionado.eventos} registro{totaisSelecionado.eventos === 1 ? "" : "s"}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <TabelaEventos eventos={selecionado.eventos ?? []} onRemove={removerEvento} canRemove={podeAlterar} />
-              </CardContent>
-            </Card>
+              {podeAlterar && (
+                <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-3">
+                  <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Adicionar registro — {eventoForm.categoria}
+                  </div>
+                  <CamposEvento
+                    valor={eventoForm}
+                    onChange={(patch) => setEventoForm((prev) => ({ ...prev, ...patch }))}
+                    subestacoes={subestacoes}
+                    disabled={!podeAlterar}
+                  />
+                  <div className="mt-3 flex justify-end">
+                    <Button type="button" size="sm" variant="outline" onClick={adicionarEvento}>
+                      <Plus size={15} />
+                      Adicionar registro
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              <TabelaEventos
+                eventos={selecionado.eventos ?? []}
+                subestacoes={subestacoes}
+                canEdit={podeAlterar}
+                eventoEdit={eventoEdit}
+                onEditar={iniciarEdicaoEvento}
+                onAlterarEdicao={setEventoEdit}
+                onSalvarEdicao={salvarEdicaoEvento}
+                onCancelarEdicao={() => setEventoEdit(null)}
+                onRemove={removerEvento}
+              />
+            </div>
+          ) : (
+            <AvisoSalvarPrimeiro />
+          )}
+        </SecaoRdo>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-4 md:px-8">
+          <div className="text-xs text-slate-500">
+            {formSujo ? (
+              <span className="font-medium text-amber-700">Existem alterações não salvas nos dados de identificação.</span>
+            ) : (
+              "Dados de identificação salvos."
+            )}
           </div>
-        )}
+          {podeAlterar && (
+            <Button type="button" onClick={salvarRdo} disabled={salvando}>
+              <Save size={16} />
+              {salvando ? "Salvando..." : formSujo ? "Salvar alterações" : "Salvar"}
+            </Button>
+          )}
+        </div>
       </div>
 
       <Dialog open={modalHistorico} onOpenChange={setModalHistorico}>
@@ -1117,46 +1302,339 @@ export default function RdoPage() {
   );
 }
 
-function TabelaConfiguracoes({
-  configuracoes,
-  onRemove,
-  canRemove = true,
+function SecaoRdo({
+  numero,
+  id,
+  titulo,
+  descricao,
+  children,
 }: {
-  configuracoes: RdoConfiguracaoSistema[];
-  onRemove: (id: number) => void;
-  canRemove?: boolean;
+  numero: number;
+  id: string;
+  titulo: string;
+  descricao?: string;
+  children: ReactNode;
 }) {
   return (
-    <div className="rounded-md border">
+    <section id={id} className="scroll-mt-44 border-t border-slate-200 px-5 py-5 first:border-t-0 md:px-8 md:py-6">
+      <div className="mb-4 flex items-start gap-3">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-semibold text-white">
+          {numero}
+        </div>
+        <div className="min-w-0">
+          <h3 className="m-0 text-base font-semibold text-slate-900">{titulo}</h3>
+          {descricao && <p className="mt-0.5 text-xs text-slate-500">{descricao}</p>}
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function AvisoSalvarPrimeiro() {
+  return (
+    <div className="rounded-lg border border-dashed bg-slate-50 p-6 text-center text-sm text-slate-500">
+      Salve a identificação do RDO (seção 1) para liberar a configuração do sistema e as tabelas do RDO.
+    </div>
+  );
+}
+
+function CamposEvento({
+  valor,
+  onChange,
+  subestacoes,
+  disabled,
+}: {
+  valor: RdoEvento;
+  onChange: (patch: Partial<RdoEvento>) => void;
+  subestacoes: Subestacao[];
+  disabled?: boolean;
+}) {
+  const subestacaoLegada =
+    valor.subestacao && !subestacoes.some((item) => item.nome === valor.subestacao)
+      ? valor.subestacao
+      : null;
+
+  return (
+    <div className="grid gap-3 md:grid-cols-4">
+      <label className={`${labelClass} md:col-span-2`}>
+        Tabela
+        <select
+          disabled={disabled}
+          value={valor.categoria}
+          onChange={(event) => onChange({ categoria: event.target.value })}
+          className={selectClass}
+        >
+          {tabelasRdo.map((tabela) => (
+            <option key={tabela} value={tabela}>
+              {tabela}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={labelClass}>
+        Sistema
+        <Input
+          disabled={disabled}
+          value={valor.sistema ?? ""}
+          onChange={(event) => onChange({ sistema: event.target.value })}
+          placeholder="Sistema"
+        />
+      </label>
+      <label className={labelClass}>
+        Instalação
+        <select
+          disabled={disabled}
+          value={valor.subestacao ?? ""}
+          onChange={(event) => onChange({ subestacao: event.target.value })}
+          className={selectClass}
+        >
+          <option value="">Instalação</option>
+          {subestacaoLegada && <option value={subestacaoLegada}>{subestacaoLegada}</option>}
+          {subestacoes.map((subestacao) => (
+            <option key={subestacao.id_subestacao ?? subestacao.nome} value={subestacao.nome}>
+              {subestacao.nome}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={labelClass}>
+        Status
+        <Input
+          disabled={disabled}
+          value={valor.status_evento ?? ""}
+          onChange={(event) => onChange({ status_evento: event.target.value })}
+          placeholder="Status"
+        />
+      </label>
+      <label className={labelClass}>
+        Hora início
+        <Input
+          disabled={disabled}
+          type="time"
+          value={valor.hora_inicio ?? ""}
+          onChange={(event) => onChange({ hora_inicio: event.target.value })}
+        />
+      </label>
+      <label className={labelClass}>
+        Hora fim
+        <Input
+          disabled={disabled}
+          type="time"
+          value={valor.hora_fim ?? ""}
+          onChange={(event) => onChange({ hora_fim: event.target.value })}
+        />
+      </label>
+      <label className={`${labelClass} md:col-span-2`}>
+        Título
+        <Input
+          disabled={disabled}
+          value={valor.titulo ?? ""}
+          onChange={(event) => onChange({ titulo: event.target.value })}
+          placeholder="Título"
+        />
+      </label>
+      <label className={`${labelClass} md:col-span-4`}>
+        Descrição
+        <Textarea
+          disabled={disabled}
+          rows={2}
+          value={valor.descricao}
+          onChange={(event) => onChange({ descricao: event.target.value })}
+          placeholder="Descrição do evento"
+        />
+      </label>
+    </div>
+  );
+}
+
+function TabelaConfiguracoes({
+  configuracoes,
+  canEdit = true,
+  editando,
+  onEditar,
+  onAlterarEdicao,
+  onSalvarEdicao,
+  onCancelarEdicao,
+  onRemove,
+}: {
+  configuracoes: RdoConfiguracaoSistema[];
+  canEdit?: boolean;
+  editando: RdoConfiguracaoSistema | null;
+  onEditar: (item: RdoConfiguracaoSistema) => void;
+  onAlterarEdicao: (item: RdoConfiguracaoSistema) => void;
+  onSalvarEdicao: () => void;
+  onCancelarEdicao: () => void;
+  onRemove: (id: number) => void;
+}) {
+  const ordenadas = [...configuracoes].sort(
+    (a, b) =>
+      a.periodo_inicio.localeCompare(b.periodo_inicio) ||
+      (a.ordem ?? 0) - (b.ordem ?? 0) ||
+      (a.id_configuracao ?? 0) - (b.id_configuracao ?? 0)
+  );
+
+  return (
+    <div className="overflow-x-auto rounded-lg border">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Periodo</TableHead>
-            <TableHead>Subestacao</TableHead>
+            <TableHead className="w-[220px]">Período</TableHead>
             <TableHead>Equipamento</TableHead>
-            <TableHead>Estado</TableHead>
-            <TableHead />
+            <TableHead className="w-[140px]">Estado</TableHead>
+            <TableHead className="w-[104px]" />
           </TableRow>
         </TableHeader>
         <TableBody>
-          {configuracoes.map((item) => (
-            <TableRow key={item.id_configuracao}>
-              <TableCell>{normalizarHora(item.periodo_inicio)} - {normalizarHora(item.periodo_fim)}</TableCell>
-              <TableCell>{item.subestacao || "-"}</TableCell>
-              <TableCell>{item.equipamento}</TableCell>
-              <TableCell>{item.estado}</TableCell>
-              <TableCell className="text-right">
-                {canRemove && item.id_configuracao && (
-                  <Button type="button" size="sm" variant="outline" onClick={() => onRemove(item.id_configuracao!)}>
-                    <Trash2 size={15} />
-                  </Button>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
+          {ordenadas.map((item) => {
+            const emEdicao = !!editando && editando.id_configuracao === item.id_configuracao;
+
+            if (emEdicao && editando) {
+              const periodoAtual = `${normalizarHora(editando.periodo_inicio)}-${normalizarHora(
+                editando.periodo_fim
+              )}`;
+              const periodoConhecido = periodosConfiguracao.some(
+                (periodo) => `${periodo.inicio}-${periodo.fim}` === periodoAtual
+              );
+              const equipamentoConhecido = equipamentosConfiguracao.some(
+                (equipamento) => equipamento.equipamento === editando.equipamento
+              );
+              const estadoConhecido = estadosConfiguracao.includes(editando.estado);
+
+              return (
+                <TableRow key={item.id_configuracao} className="bg-blue-50/60 hover:bg-blue-50/60">
+                  <TableCell>
+                    <select
+                      value={periodoAtual}
+                      onChange={(event) => {
+                        const periodo = periodosConfiguracao.find(
+                          (p) => `${p.inicio}-${p.fim}` === event.target.value
+                        );
+                        if (!periodo) return;
+                        onAlterarEdicao({
+                          ...editando,
+                          periodo_inicio: periodo.inicio,
+                          periodo_fim: periodo.fim,
+                        });
+                      }}
+                      className={selectClass}
+                    >
+                      {!periodoConhecido && (
+                        <option value={periodoAtual}>
+                          {labelPeriodo(editando.periodo_inicio, editando.periodo_fim)}
+                        </option>
+                      )}
+                      {periodosConfiguracao.map((periodo) => (
+                        <option key={periodo.label} value={`${periodo.inicio}-${periodo.fim}`}>
+                          {periodo.label}
+                        </option>
+                      ))}
+                    </select>
+                  </TableCell>
+                  <TableCell>
+                    <select
+                      value={editando.equipamento}
+                      onChange={(event) => {
+                        const equipamento = equipamentosConfiguracao.find(
+                          (ref) => ref.equipamento === event.target.value
+                        );
+                        onAlterarEdicao({
+                          ...editando,
+                          equipamento: event.target.value,
+                          subestacao: equipamento?.subestacao ?? editando.subestacao ?? "",
+                          ordem: equipamento?.ordem ?? editando.ordem,
+                        });
+                      }}
+                      className={selectClass}
+                    >
+                      {!equipamentoConhecido && editando.equipamento && (
+                        <option value={editando.equipamento}>{editando.equipamento}</option>
+                      )}
+                      {equipamentosConfiguracao.map((equipamento) => (
+                        <option key={equipamento.equipamento} value={equipamento.equipamento}>
+                          {equipamento.label}
+                        </option>
+                      ))}
+                    </select>
+                  </TableCell>
+                  <TableCell>
+                    <select
+                      value={editando.estado}
+                      onChange={(event) => onAlterarEdicao({ ...editando, estado: event.target.value })}
+                      className={selectClass}
+                    >
+                      {!estadoConhecido && <option value={editando.estado}>{editando.estado}</option>}
+                      {estadosConfiguracao.map((estado) => (
+                        <option key={estado} value={estado}>
+                          {estado}
+                        </option>
+                      ))}
+                    </select>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-1">
+                      <Button type="button" size="sm" onClick={onSalvarEdicao} title="Salvar">
+                        <Check size={15} />
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" onClick={onCancelarEdicao} title="Cancelar">
+                        <X size={15} />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            }
+
+            return (
+              <TableRow key={item.id_configuracao}>
+                <TableCell className="text-slate-600">
+                  {labelPeriodo(item.periodo_inicio, item.periodo_fim)}
+                </TableCell>
+                <TableCell>
+                  <div className="font-medium">{item.equipamento}</div>
+                  {item.subestacao && <div className="text-xs text-slate-500">{item.subestacao}</div>}
+                </TableCell>
+                <TableCell>
+                  <span
+                    className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+                      item.estado.toLowerCase().includes("deslig")
+                        ? "bg-slate-100 text-slate-600"
+                        : "bg-emerald-50 text-emerald-700"
+                    }`}
+                  >
+                    {item.estado}
+                  </span>
+                </TableCell>
+                <TableCell className="text-right">
+                  {canEdit && item.id_configuracao && (
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onEditar(item)}
+                        title="Editar"
+                      >
+                        <Pencil size={15} />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onRemove(item.id_configuracao!)}
+                        title="Remover"
+                      >
+                        <Trash2 size={15} />
+                      </Button>
+                    </div>
+                  )}
+                </TableCell>
+              </TableRow>
+            );
+          })}
           {!configuracoes.length && (
             <TableRow>
-              <TableCell colSpan={5} className="py-6 text-center text-sm text-slate-500">
+              <TableCell colSpan={4} className="py-6 text-center text-sm text-slate-500">
                 Nenhuma configuracao adicionada.
               </TableCell>
             </TableRow>
@@ -1169,12 +1647,24 @@ function TabelaConfiguracoes({
 
 function TabelaEventos({
   eventos,
+  subestacoes,
+  canEdit = true,
+  eventoEdit,
+  onEditar,
+  onAlterarEdicao,
+  onSalvarEdicao,
+  onCancelarEdicao,
   onRemove,
-  canRemove = true,
 }: {
   eventos: RdoEvento[];
+  subestacoes: Subestacao[];
+  canEdit?: boolean;
+  eventoEdit: RdoEvento | null;
+  onEditar: (item: RdoEvento) => void;
+  onAlterarEdicao: (item: RdoEvento) => void;
+  onSalvarEdicao: () => void;
+  onCancelarEdicao: () => void;
   onRemove: (id: number) => void;
-  canRemove?: boolean;
 }) {
   const eventosPorTabela = tabelasRdo
     .map((tabela) => ({
@@ -1192,7 +1682,7 @@ function TabelaEventos({
       )}
 
       {eventosPorTabela.map((grupo) => (
-        <div key={grupo.tabela} className="rounded-md border bg-white">
+        <div key={grupo.tabela} className="overflow-x-auto rounded-lg border bg-white">
           <div className="flex items-center justify-between border-b bg-slate-50 px-4 py-3">
             <div className="font-medium text-slate-900">{grupo.tabela}</div>
             <Badge variant="secondary">
@@ -1205,35 +1695,81 @@ function TabelaEventos({
                 <TableHead className="w-[130px]">Horario</TableHead>
                 <TableHead>Descricao</TableHead>
                 <TableHead className="w-[120px]">Status</TableHead>
-                <TableHead className="w-[70px]" />
+                <TableHead className="w-[104px]" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {grupo.eventos.map((item) => (
-                <TableRow key={item.id_evento}>
-                  <TableCell>
-                    <div className="font-medium">{normalizarHora(item.hora_inicio) || "-"}</div>
-                    {item.hora_fim && (
-                      <div className="text-xs text-slate-500">até {normalizarHora(item.hora_fim)}</div>
+              {grupo.eventos.map((item) => {
+                const emEdicao = !!eventoEdit && eventoEdit.id_evento === item.id_evento;
+                return (
+                  <Fragment key={item.id_evento}>
+                    <TableRow className={emEdicao ? "bg-blue-50/60 hover:bg-blue-50/60" : ""}>
+                      <TableCell>
+                        <div className="font-medium">{normalizarHora(item.hora_inicio) || "-"}</div>
+                        {item.hora_fim && (
+                          <div className="text-xs text-slate-500">até {normalizarHora(item.hora_fim)}</div>
+                        )}
+                        <div className="mt-1 text-xs text-slate-500">
+                          {[item.sistema, item.subestacao].filter(Boolean).join(" / ") || "-"}
+                        </div>
+                      </TableCell>
+                      <TableCell className="max-w-[420px] whitespace-normal">
+                        <div className="font-medium">{item.titulo ?? "-"}</div>
+                        <div className="mt-1 text-sm text-slate-500">{item.descricao}</div>
+                      </TableCell>
+                      <TableCell>{item.status_evento ?? "-"}</TableCell>
+                      <TableCell className="text-right">
+                        {canEdit && item.id_evento && (
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => onEditar(item)}
+                              title="Editar"
+                            >
+                              <Pencil size={15} />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => onRemove(item.id_evento!)}
+                              title="Remover"
+                            >
+                              <Trash2 size={15} />
+                            </Button>
+                          </div>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                    {emEdicao && eventoEdit && (
+                      <TableRow className="bg-blue-50/40 hover:bg-blue-50/40">
+                        <TableCell colSpan={4} className="p-4">
+                          <div className="space-y-3">
+                            <CamposEvento
+                              valor={eventoEdit}
+                              onChange={(patch) => onAlterarEdicao({ ...eventoEdit, ...patch })}
+                              subestacoes={subestacoes}
+                              disabled={!canEdit}
+                            />
+                            <div className="flex justify-end gap-2">
+                              <Button type="button" size="sm" variant="outline" onClick={onCancelarEdicao}>
+                                <X size={15} />
+                                Cancelar
+                              </Button>
+                              <Button type="button" size="sm" onClick={onSalvarEdicao}>
+                                <Check size={15} />
+                                Salvar registro
+                              </Button>
+                            </div>
+                          </div>
+                        </TableCell>
+                      </TableRow>
                     )}
-                    <div className="mt-1 text-xs text-slate-500">
-                      {[item.sistema, item.subestacao].filter(Boolean).join(" / ") || "-"}
-                    </div>
-                  </TableCell>
-                  <TableCell className="max-w-[420px] whitespace-normal">
-                    <div className="font-medium">{item.titulo ?? "-"}</div>
-                    <div className="mt-1 text-sm text-slate-500">{item.descricao}</div>
-                  </TableCell>
-                  <TableCell>{item.status_evento ?? "-"}</TableCell>
-                  <TableCell className="text-right">
-                    {canRemove && item.id_evento && (
-                      <Button type="button" size="sm" variant="outline" onClick={() => onRemove(item.id_evento!)}>
-                        <Trash2 size={15} />
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
+                  </Fragment>
+                );
+              })}
             </TableBody>
           </Table>
         </div>
