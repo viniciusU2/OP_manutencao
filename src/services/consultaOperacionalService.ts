@@ -106,6 +106,17 @@ export const consultaOperacionalService = {
     api.get<RagBuscaResponse>(`${BASE}/rag/trechos`, {
       params: { q, limite },
     }),
+
+  pesquisaInteligente: (params: {
+    q: string;
+    limite?: number;
+    categoria?: string;
+    tema?: string;
+    id_subestacao?: number;
+  }) =>
+    api.get<RagBuscaResponse>(`${BASE}/rag/pesquisa`, {
+      params,
+    }),
 };
 
 export function getApiErrorMessage(error: unknown, fallback: string): string {

@@ -57,6 +57,7 @@ import type {
 } from "../types/consultaOperacional";
 import { DocumentoFormDialog } from "../components/consulta-operacional/DocumentoFormDialog";
 import { GuiaFormDialog } from "../components/consulta-operacional/GuiaFormDialog";
+import { PesquisaInteligente } from "../components/consulta-operacional/PesquisaInteligente";
 import { RevisoesDialog } from "../components/consulta-operacional/RevisoesDialog";
 import {
   formatarData,
@@ -565,7 +566,7 @@ function DocumentoDetalheDialog({
               Documento oficial de referência. Em caso de divergência, prevalece
               a versão oficial vigente publicada pelo órgão emissor.
               {documento.tem_conteudo_rag && documento.permite_rag
-                ? " O conteúdo textual está preparado para a futura pesquisa inteligente (RAG)."
+                ? " O conteúdo textual está indexado para a pesquisa inteligente (RAG)."
                 : ""}
             </span>
           </div>
@@ -771,6 +772,7 @@ interface PdfPreview {
   titulo?: string;
   nome?: string | null;
   url: string;
+  paginaInicial?: number | null;
 }
 
 function PdfPreviewDialog({
@@ -781,6 +783,10 @@ function PdfPreviewDialog({
   onClose: () => void;
 }) {
   if (!preview) return null;
+  const urlExibicao =
+    preview.paginaInicial && preview.paginaInicial > 0
+      ? `${preview.url}#page=${preview.paginaInicial}`
+      : preview.url;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="flex h-[94vh] max-h-[94vh] flex-col sm:max-w-5xl">
@@ -793,11 +799,14 @@ function PdfPreviewDialog({
             {preview.nome
               ? `Arquivo PDF: ${preview.nome}`
               : "Arquivo PDF cadastrado na biblioteca"}
+            {preview.paginaInicial && preview.paginaInicial > 0
+              ? ` · Página ${preview.paginaInicial}`
+              : ""}
           </DialogDescription>
         </DialogHeader>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <a
-            href={preview.url}
+            href={urlExibicao}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100"
@@ -809,7 +818,7 @@ function PdfPreviewDialog({
           </span>
         </div>
         <iframe
-          src={preview.url}
+          src={urlExibicao}
           title={`PDF ${preview.codigo || preview.nome || ""}`}
           className="min-h-0 w-full flex-1 rounded-lg border border-slate-200 bg-slate-100"
         />
@@ -975,6 +984,9 @@ export default function ConsultaOperacionalPage() {
   const podeExcluir = canDelete(usuario?.role);
 
   const [modo, setModo] = useState<"consulta" | "gerenciar">("consulta");
+  const [vistaConsulta, setVistaConsulta] = useState<
+    "biblioteca" | "inteligente"
+  >("biblioteca");
   const [opcoes, setOpcoes] = useState<OpcoesConsultaOperacional | null>(null);
   const [instalacoes, setInstalacoes] = useState<InstalacaoResumo[]>([]);
   const [versao, setVersao] = useState(0);
@@ -1024,6 +1036,7 @@ export default function ConsultaOperacionalPage() {
     titulo: string;
   } | null>(null);
   const [abrindoPdfId, setAbrindoPdfId] = useState<number | null>(null);
+  const [abrindoOrigem, setAbrindoOrigem] = useState<string | null>(null);
   const [pdfPreview, setPdfPreview] = useState<PdfPreview | null>(null);
 
   useEffect(() => {
@@ -1064,7 +1077,7 @@ export default function ConsultaOperacionalPage() {
   }, [q]);
 
   useEffect(() => {
-    if (modo !== "consulta") return;
+    if (modo !== "consulta" || vistaConsulta !== "biblioteca") return;
     let ativo = true;
     setCarregandoBusca(true);
     const params: {
@@ -1097,7 +1110,7 @@ export default function ConsultaOperacionalPage() {
     return () => {
       ativo = false;
     };
-  }, [modo, qDebounced, categoria, tema, instalacaoFiltro, versao]);
+  }, [modo, vistaConsulta, qDebounced, categoria, tema, instalacaoFiltro, versao]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -1197,7 +1210,7 @@ export default function ConsultaOperacionalPage() {
     return candidatos.find((doc) => doc.id_documento === id);
   }
 
-  async function abrirPdf(id: number) {
+  async function abrirPdf(id: number, paginaInicial?: number | null) {
     setAbrindoPdfId(id);
     try {
       const { data } = await consultaOperacionalService.baixarArquivoDocumento(
@@ -1213,6 +1226,8 @@ export default function ConsultaOperacionalPage() {
         titulo: doc?.titulo,
         nome: doc?.arquivo_nome_original,
         url,
+        paginaInicial:
+          paginaInicial && paginaInicial > 0 ? paginaInicial : null,
       });
     } catch (error) {
       toast.error(
@@ -1220,6 +1235,32 @@ export default function ConsultaOperacionalPage() {
       );
     } finally {
       setAbrindoPdfId(null);
+    }
+  }
+
+  async function abrirDocumentoPorId(id: number) {
+    setAbrindoOrigem(`DOCUMENTO-${id}`);
+    try {
+      const { data } = await consultaOperacionalService.obterDocumento(id);
+      setDocSelecionado(data);
+    } catch (error) {
+      toast.error(
+        getApiErrorMessage(error, "Não foi possível abrir o documento."),
+      );
+    } finally {
+      setAbrindoOrigem(null);
+    }
+  }
+
+  async function abrirGuiaPorId(id: number) {
+    setAbrindoOrigem(`GUIA-${id}`);
+    try {
+      const { data } = await consultaOperacionalService.obterGuia(id);
+      setGuiaSelecionada(data);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Não foi possível abrir o guia."));
+    } finally {
+      setAbrindoOrigem(null);
     }
   }
 
@@ -1372,6 +1413,124 @@ export default function ConsultaOperacionalPage() {
   const guiasExibidas = temFiltro ? busca.guias : base.guias;
   const carregandoExibicao = temFiltro ? carregandoBusca : false;
 
+  const modoRag = opcoes?.rag?.modo ?? "preparacao";
+  const pesquisaDisponivel = Boolean(opcoes?.rag?.habilitado);
+  const rotuloModoRag =
+    modoRag === "hibrido_lexical_semantico"
+      ? "Busca híbrida (lexical + semântica)"
+      : modoRag === "lexical"
+        ? "Busca lexical"
+        : "Pesquisa inteligente em preparação";
+  const estiloModoRag =
+    modoRag === "hibrido_lexical_semantico"
+      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+      : modoRag === "lexical"
+        ? "border-sky-200 bg-sky-50 text-sky-700"
+        : "border-amber-200 bg-amber-50 text-amber-700";
+
+  const exibirLimparFiltros =
+    vistaConsulta === "inteligente"
+      ? Boolean(categoria || tema || instalacaoFiltro)
+      : temFiltro;
+
+  const filtrosSection = (
+    <section className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
+      <span className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <Filter size={14} /> Filtros
+      </span>
+      <select
+        aria-label="Filtrar por categoria"
+        className={`${inputClass} w-auto min-w-44 flex-1 sm:flex-none`}
+        value={categoria}
+        onChange={(event) => setCategoria(event.target.value)}
+      >
+        <option value="">Todas as categorias</option>
+        {(opcoes?.categorias ?? []).map((item) => (
+          <option key={item.key} value={item.key}>
+            {item.label}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Filtrar por tema operacional"
+        className={`${inputClass} w-auto min-w-44 flex-1 sm:flex-none`}
+        value={tema}
+        onChange={(event) => setTema(event.target.value)}
+      >
+        <option value="">Todos os temas</option>
+        {(opcoes?.temas ?? []).map((item) => (
+          <option key={item.key} value={item.key}>
+            {item.label}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Filtrar por instalação"
+        className={`${inputClass} w-auto min-w-40 flex-1 sm:flex-none`}
+        value={instalacaoFiltro}
+        onChange={(event) => setInstalacaoFiltro(event.target.value)}
+      >
+        <option value="">Todas as instalações</option>
+        {instalacoes.map((item) => (
+          <option key={item.id_subestacao} value={item.id_subestacao}>
+            {item.nome}
+          </option>
+        ))}
+      </select>
+      {exibirLimparFiltros && (
+        <button
+          type="button"
+          onClick={limparFiltros}
+          className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
+        >
+          <X size={14} /> Limpar filtros
+        </button>
+      )}
+      <span className="ml-auto hidden text-[11px] text-slate-400 md:inline">
+        {vistaConsulta === "inteligente" ? (
+          "Filtros aplicados à pesquisa inteligente"
+        ) : (
+          <>
+            {base.documentos.length} documentos publicados ·{" "}
+            {base.guias.length} guias aprovados
+          </>
+        )}
+      </span>
+    </section>
+  );
+
+  const abasConsulta = (
+    <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs">
+      <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+        <button
+          type="button"
+          onClick={() => setVistaConsulta("biblioteca")}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition ${
+            vistaConsulta === "biblioteca"
+              ? "bg-white text-slate-900 shadow-xs"
+              : "text-slate-500 hover:text-slate-700"
+          }`}
+        >
+          <BookOpen size={15} /> Biblioteca
+        </button>
+        <button
+          type="button"
+          onClick={() => setVistaConsulta("inteligente")}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition ${
+            vistaConsulta === "inteligente"
+              ? "bg-white text-blue-700 shadow-xs"
+              : "text-slate-500 hover:text-slate-700"
+          }`}
+        >
+          <Sparkles size={15} /> Pesquisa inteligente
+        </button>
+      </div>
+      <Pill className={estiloModoRag} title={opcoes?.rag?.descricao}>
+        <Sparkles size={12} /> {rotuloModoRag}
+      </Pill>
+    </section>
+  );
+
   return (
     <Container>
       <div className="space-y-5">
@@ -1421,7 +1580,10 @@ export default function ConsultaOperacionalPage() {
 
         {modo === "consulta" ? (
           <>
-            <section className="rounded-2xl border border-blue-900/20 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-900 p-5 text-white shadow-sm md:p-6">
+            {abasConsulta}
+            {vistaConsulta === "biblioteca" ? (
+              <>
+                <section className="rounded-2xl border border-blue-900/20 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-900 p-5 text-white shadow-sm md:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-lg font-semibold">
@@ -1432,10 +1594,22 @@ export default function ConsultaOperacionalPage() {
                     assunto ou ocorrência.
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-blue-50">
-                  <Sparkles size={12} /> Pesquisa inteligente (RAG) em
-                  preparação
-                </span>
+                {pesquisaDisponivel ? (
+                  <button
+                    type="button"
+                    onClick={() => setVistaConsulta("inteligente")}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-blue-50 transition hover:bg-white/20"
+                  >
+                    <Sparkles size={12} />
+                    {modoRag === "hibrido_lexical_semantico"
+                      ? "Pesquisa inteligente disponível (híbrida)"
+                      : "Pesquisa inteligente disponível"}
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-blue-50">
+                    <Sparkles size={12} /> Pesquisa inteligente em preparação
+                  </span>
+                )}
               </div>
 
               <form onSubmit={submeterBusca} className="mt-4 flex flex-col gap-2 sm:flex-row">
@@ -1496,66 +1670,7 @@ export default function ConsultaOperacionalPage() {
               </div>
             </section>
 
-            <section className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
-              <span className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <Filter size={14} /> Filtros
-              </span>
-              <select
-                aria-label="Filtrar por categoria"
-                className={`${inputClass} w-auto min-w-44 flex-1 sm:flex-none`}
-                value={categoria}
-                onChange={(event) => setCategoria(event.target.value)}
-              >
-                <option value="">Todas as categorias</option>
-                {(opcoes?.categorias ?? []).map((item) => (
-                  <option key={item.key} value={item.key}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Filtrar por tema operacional"
-                className={`${inputClass} w-auto min-w-44 flex-1 sm:flex-none`}
-                value={tema}
-                onChange={(event) => setTema(event.target.value)}
-              >
-                <option value="">Todos os temas</option>
-                {(opcoes?.temas ?? []).map((item) => (
-                  <option key={item.key} value={item.key}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Filtrar por instalação"
-                className={`${inputClass} w-auto min-w-40 flex-1 sm:flex-none`}
-                value={instalacaoFiltro}
-                onChange={(event) => setInstalacaoFiltro(event.target.value)}
-              >
-                <option value="">Todas as instalações</option>
-                {instalacoes.map((item) => (
-                  <option
-                    key={item.id_subestacao}
-                    value={item.id_subestacao}
-                  >
-                    {item.nome}
-                  </option>
-                ))}
-              </select>
-              {temFiltro && (
-                <button
-                  type="button"
-                  onClick={limparFiltros}
-                  className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
-                >
-                  <X size={14} /> Limpar filtros
-                </button>
-              )}
-              <span className="ml-auto hidden text-[11px] text-slate-400 md:inline">
-                {base.documentos.length} documentos publicados ·{" "}
-                {base.guias.length} guias aprovados
-              </span>
-            </section>
+            {filtrosSection}
 
             {temFiltro ? (
               <section className="space-y-4">
@@ -1936,6 +2051,24 @@ export default function ConsultaOperacionalPage() {
                   )}
                 </SecaoHome>
               </div>
+            )}
+              </>
+            ) : (
+              <>
+                {filtrosSection}
+                <PesquisaInteligente
+                  rag={opcoes?.rag}
+                  categoria={categoria}
+                  tema={tema}
+                  idSubestacao={instalacaoFiltro}
+                  onAbrirPdf={abrirPdf}
+                  abrindoPdfId={abrindoPdfId}
+                  onAbrirDocumento={abrirDocumentoPorId}
+                  onAbrirGuia={abrirGuiaPorId}
+                  abrindoOrigem={abrindoOrigem}
+                  versao={versao}
+                />
+              </>
             )}
           </>
         ) : (
@@ -2383,8 +2516,10 @@ export default function ConsultaOperacionalPage() {
           <span>
             Central de Consulta Operacional — ferramenta de apoio à rotina
             operacional. Prevalecem as instruções oficiais vigentes. A pesquisa
-            inteligente com IA (RAG) está em preparação e não substitui
-            documentos oficiais nem autoriza manobras.
+            inteligente localiza trechos em documentos publicados e guias
+            aprovados com busca híbrida (lexical e semântica), sem geração de
+            texto por IA; o conteúdo não substitui os documentos oficiais nem
+            autoriza manobras.
           </span>
         </footer>
       </div>

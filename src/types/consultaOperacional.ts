@@ -165,17 +165,32 @@ export interface InstalacaoDetalhe extends InstalacaoResumo {
 export interface RagTrecho {
   origem_tipo: string;
   origem_id: number;
+  codigo?: string | null;
   referencia?: string | null;
   titulo?: string | null;
+  categoria?: string | null;
+  categoria_label?: string | null;
+  tema?: string | null;
+  tema_label?: string | null;
+  revisao?: string | null;
+  orgao_emissor?: string | null;
   pagina_inicio?: number | null;
   pagina_fim?: number | null;
   conteudo: string;
   score: number;
+  score_lexical?: number;
+  score_semantico?: number;
+  tem_arquivo?: boolean;
+  url_externa?: string | null;
+  link_documento_oficial?: string | null;
+  instalacoes?: string[];
 }
 
 export interface RagBuscaResponse {
   consulta: string;
   total: number;
+  modo?: string;
   trechos: RagTrecho[];
+  mensagem?: string | null;
   aviso: string;
 }
